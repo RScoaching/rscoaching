@@ -3527,7 +3527,7 @@ function serieSettimane(questaOk){
 function riepPrevisti(){
   // sedute in programma la settimana scorsa (facoltative escluse)
   let n=0;Object.entries(ST.progs||{}).filter(([,p])=>p&&p.assignedTo&&p.assignedTo[aid]&&!p.archived).forEach(([pid,p])=>{
-    const W=Object.entries(p.weeks||{}).sort((a,b)=>(a[1].order||0)-(b[1].order||0)),wi=settAttiva(pid,p,W.length)-1,i=_inizioProg(p);
+    const W=Object.entries(p.weeks||{}).sort((a,b)=>(a[1].order||0)-(b[1].order||0)),i=_inizioProg(p),wi=i?Math.round((lunTs()-_lunedi(i).getTime())/864e5/7)-1:settAttiva(pid,p,W.length)-1;
     if(wi<0||!W[wi]||(i&&_lunedi(i).getTime()>_tsPiu(lunTs(),-7)))return;
     n+=Object.values(W[wi][1].sessions||{}).filter(x=>x&&x.dayOfWeek!=null&&!x.opz).length;});
   return n;
@@ -3773,7 +3773,7 @@ function renderPfTest(){
    della settimana: chi la sposta da lunedi' a martedi' non deve trovarla "saltata". */
 function pianoSett(){
   const g=[[],[],[],[],[],[],[]];
-  Object.entries(ST.progs||{}).filter(([,p])=>p&&p.assignedTo&&p.assignedTo[aid]&&!p.archived).forEach(([pid,p])=>{
+  Object.entries(ST.progs||{}).filter(([pid,p])=>p&&p.assignedTo&&p.assignedTo[aid]&&!p.archived&&progInCorso(pid,p)).forEach(([pid,p])=>{
     const W=Object.entries(p.weeks||{}).sort((a,b)=>(a[1].order||0)-(b[1].order||0));
     const wi=settAttiva(pid,p,W.length);const w=W[wi];if(!w)return;
     Object.entries(w[1].sessions||{}).forEach(([sid,s])=>{if(s&&s.dayOfWeek!=null&&g[s.dayOfWeek])g[s.dayOfWeek].push({nome:s.name||'Seduta',tipo:s.type||'pesi',pid,wi,sid});});
@@ -3817,7 +3817,7 @@ function renderSettimana(){
   if(tag){const pr=Object.entries(ST.progs||{}).filter(([,p])=>p&&p.assignedTo&&p.assignedTo[aid]&&!p.archived);
     const inCorso=pr.filter(([,p])=>!progFinito(p)),oggiPid=(P[oggi]||[]).map(x=>x.pid).find(Boolean);
     const sc=inCorso.find(([pid])=>pid===oggiPid)||(inCorso.length===1?inCorso[0]:null)||(!inCorso.length?pr.sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0))[0]:null);
-    if(sc){const [pid,p]=sc,n=Object.keys(p.weeks||{}).length;tag.textContent=(inCorso.length>1?(p.sport==='corsa'?'Corsa':p.sport==='forza'?'Forza':String(p.name||'').split(' ')[0])+' · ':'')+'Settimana '+(settAttiva(pid,p,n)+1)+' di '+n;tag.style.display='';}
+    if(sc){const [pid,p]=sc,n=Object.keys(p.weeks||{}).length;tag.textContent=(inCorso.length>1?(p.sport==='corsa'?'Corsa':p.sport==='forza'?'Forza':String(p.name||'').split(' ')[0])+' · ':'')+(progFinito(p)?'Programma finito':'Settimana '+(settAttiva(pid,p,n)+1)+' di '+n);tag.style.display='';}
     else if(inCorso.length){tag.textContent=inCorso.length+' programmi in corso';tag.style.display='';}
     else tag.style.display='none';}
 }
@@ -4249,7 +4249,7 @@ async function loadTodayPlan(athlete,records,best1rm,targetDayIdx){
 
   // ── Priority 2: Programs (program builder)
   const progs=await progsCarica();
-  const myProgs=Object.entries(progs).filter(([,p])=>p&&p.assignedTo&&p.assignedTo[aid]&&!p.archived);
+  const myProgs=Object.entries(progs).filter(([pid,p])=>p&&p.assignedTo&&p.assignedTo[aid]&&!p.archived&&progInCorso(pid,p));
   const progCards=[];let _firstPT=null;
   for(const [progId,prog] of myProgs){
     const weeks=Object.entries(prog.weeks||{}).sort((a,b)=>a[1].order-b[1].order);
@@ -4718,6 +4718,8 @@ function _inizioProg(p){const t=String(p&&p.startDate||'');let m=/^(\d{1,2})\/(\
 function progAttivo(){const oggi=new Date();return Object.values(ST.progs||{}).some(p=>p&&p.assignedTo&&p.assignedTo[aid]&&!p.archived&&!progFinito(p)&&(!_inizioProg(p)||_lunedi(_inizioProg(p))<=oggi));}
 // finito: oltre l'ultima settimana dalla data di inizio
 function progFinito(p){const i=_inizioProg(p),n=Object.keys(p&&p.weeks||{}).length;return !!(i&&n&&_lunedi(new Date()).getTime()>=_piuGiorni(_lunedi(i),n*7).getTime());}
+// in corso questa settimana: gia' iniziato e non finito (la settimana scelta a mano dall'atleta resta valida)
+function progInCorso(pid,p){const lun=_lunedi(new Date()).getTime();try{const m=JSON.parse(localStorage.getItem(`rsc_weekman_${aid}_${pid}`)||'null');if(m&&m.lun===lun)return true;}catch(e){}const i=_inizioProg(p);if(!i)return true;return !progFinito(p)&&_lunedi(i).getTime()<=lun;}
 function settAttiva(pid,p,n){
   const lun=_lunedi(new Date()).getTime();
   try{const m=JSON.parse(localStorage.getItem(`rsc_weekman_${aid}_${pid}`)||'null');if(m&&m.lun===lun)return Math.max(0,Math.min(n-1,+m.wi||0));}catch(e){}
