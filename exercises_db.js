@@ -454,6 +454,7 @@ var _db = [
 
   // ─── MOBILITÀ AGGIUNTIVA ─────────────────────────────────────
   {name:'Hip 90/90',                               cat:'mobilita', group:'Hip Mobility', url:'https://www.youtube.com/watch?v=6o1DGr9oLL4'},
+  {name:'Ginocchio alto con elastico in piedi',    cat:'forza', group:'Hip Flexor', url:''},
   {name:'Hip Flexor Stretch',                      cat:'mobilita', group:'Hip Mobility', url:'https://www.youtube.com/watch?v=vIDzsqJiAIo'},
   {name:'Pigeon Pose',                             cat:'mobilita', group:'Hip Mobility', url:'https://www.youtube.com/watch?v=1o7awuDGzag'},
   {name:'Mobilità Anca Circoli',                   cat:'mobilita', group:'Hip Mobility', url:'https://www.youtube.com/watch?v=hRMrq6G81p8'},
