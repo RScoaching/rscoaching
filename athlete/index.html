@@ -2014,6 +2014,12 @@ html body .ps7.oggi{background:var(--primary);color:#1A0B05}
 .md-set input{min-height:42px;text-align:center;font-variant-numeric:tabular-nums}
 .md-salva{appearance:none;border:0;border-radius:14px;min-height:52px;background:var(--primary);color:#1A0B05;font:600 16px var(--ff);cursor:pointer;margin-top:4px}
 .md-annulla{appearance:none;border:0;background:none;color:var(--mut8);font:500 15px var(--ff);min-height:44px;cursor:pointer}
+
+.cm-card p,.chat-bubble{white-space:pre-line}
+.sess-info .sess-start-meta{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pw-fase{font:500 12px/1.4 var(--ff);color:var(--mut8);margin-top:2px}
+.chat-prog{align-self:flex-start;margin-top:8px}
+.sv-x{width:44px!important;height:44px!important;top:6px!important;right:10px!important}
 </style>
 </head>
 <body>
@@ -3856,12 +3862,15 @@ function renderCoachCard(){
   const nuovi=M.filter(x=>!x.read).length,d=new Date(m.ts),oggiS=new Date().toDateString()===d.toDateString();
   const quando=oggiS?'oggi alle '+d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
   const vid=m.video&&(ST.video||{})[m.video];
+  // consegna del programma: il messaggio apre direttamente il Piano
+  const prg=!vid&&m.prog&&(ST.progs||{})[m.prog];
   el.hidden=false;
   el.innerHTML=`<div class="cm-card${nuovi?' nuovo':''}"><div class="cm-h"><span class="cm-av">RS</span><div><b>${escH(m.fromName||'Il tuo coach')}</b><em>${quando}</em></div>${nuovi?`<span class="cm-n">${nuovi>1?nuovi+' nuovi':'nuovo'}</span>`:''}</div>
     <p>${escH(m.text||'')}</p>
-    <div class="cm-act">${vid?`<button type="button" class="cm-b pri" onclick="vdVedi('${m.video}')">Vedi la correzione</button>`:''}<button type="button" class="cm-b${vid?'':' pri'}" onclick="bnSwitch('chat',[...document.querySelectorAll('.bn-item')].pop())">Rispondi</button></div></div>`;
+    <div class="cm-act">${vid?`<button type="button" class="cm-b pri" onclick="vdVedi('${m.video}')">Vedi la correzione</button>`:prg?`<button type="button" class="cm-b pri" onclick="apriConsegna()">Apri il programma</button>`:''}<button type="button" class="cm-b${vid||prg?'':' pri'}" onclick="bnSwitch('chat',[...document.querySelectorAll('.bn-item')].pop())">Rispondi</button></div></div>`;
 }
 window.renderCoachCard=renderCoachCard;
+window.apriConsegna=()=>{markChatRead();bnSwitch('piano',[...document.querySelectorAll('.bn-item')].find(x=>/piano/.test(x.getAttribute('onclick')||'')));window.scrollTo(0,0);};
 
 // ── I TUOI PROGRESSI
 /* Quello che un atleta apre l'app per vedere oltre alla seduta: se sta migliorando. Dodici
@@ -4641,8 +4650,8 @@ function renderPrograms(progData){
         const strip=sessions.some(([,x])=>x.dayOfWeek!=null)?`<div class="pw-gg" aria-hidden="true">${gg.map((x,d)=>`<i class="${x}"><em>${'LMMGVSD'[d]}</em></i>`).join('')}</div>`:'';
         const nome=String(w.label||'').replace(/^S\d+\s*/,'');
         return `<button type="button" class="week-row pw${wi===cur?' current-week':''}${wi<cur?' passata':''}" onclick="toggleWeek('${wid}')" aria-expanded="${aperta}" aria-controls="wsess-${wid}">
-          <div class="pw-t"><div class="week-row-name">Settimana ${wi+1}${nome?'<span class="pw-lb"> · '+escH(nome)+'</span>':''}${wi===cur?'<span class="pw-ora">in corso</span>':''}</div>
-          <div class="week-row-meta${nF===sessions.length&&sessions.length?' tutte':''}">${per?per+' · ':''}${metaW}</div></div>
+          <div class="pw-t"><div class="week-row-name">Settimana ${wi+1}${wi===cur?'<span class="pw-ora">in corso</span>':''}</div>
+          <div class="week-row-meta${nF===sessions.length&&sessions.length?' tutte':''}">${per?per+' · ':''}${metaW}</div>${nome?'<div class="pw-fase">'+escH(nome)+'</div>':''}</div>
           ${strip}
           <span class="pc-chev${aperta?' su':''}" id="wchev-${wid}">${_ri('destra')}</span>
         </button>
@@ -4661,7 +4670,7 @@ function renderPrograms(progData){
           <a class="sess-start-btn${l?' fatta':''}${wi===cur&&s.dayOfWeek===oggiG?' pc-oggi':''}" href="#" onclick="apriSeduta('${pid}',${wi},'${sid}');return false;">
             <div class="pc-giorno">${s.dayOfWeek!=null?`<span>${GGB[s.dayOfWeek]}</span>${giornoS?'<b>'+giornoS.getDate()+'</b>':''}`:''}</div>
             <div class="sess-icon" style="background:${SESS_BGS[s.type]||'rgba(255,214,196,.06)'};">${TICONS[s.type]||_ri('pesi')}</div>
-            <div class="sess-info"><div class="sess-start-name">${escH(s.name||s.type||'Sessione')}</div><div class="sess-start-meta">${pcMeta(s)}${s.notes?' · '+escH(s.notes):''}</div></div>
+            <div class="sess-info"><div class="sess-start-name">${escH(s.name||s.type||'Sessione')}</div><div class="sess-start-meta">${pcMeta(s)}${(n=>n?' · '+escH(n):'')(String(s.notes||'').replace(/\s*Prima della corsa la scheda di prevenzione \(tasto Prevenzione nell'app\)\.?/,'').trim())}</div></div>
             ${st||'<span class="start-arrow">'+_ri('destra')+'</span>'}
           </a>`;}).join('')}
         </div>`;
@@ -5124,6 +5133,7 @@ function renderChat(){
       ${sender}
       ${m.video&&(ST.video||{})[m.video]?`<button type="button" class="chat-vthumb" onclick="vdVedi('${m.video}')" aria-label="Apri il video">${ST.video[m.video].poster?`<img src="${ST.video[m.video].poster}" alt="">`:''}<i>${m.from==='coach'?'Vedi la correzione':ST.video[m.video].stato==='visto'?'Corretto, tocca per vedere':'Video mandato'}</i></button>`:m.video&&ST.video?'<div class="chat-vvia" style="font-size:11px;opacity:.7;font-style:italic;margin-top:4px">Video tolto dal preparatore</div>':''}
       <div class="chat-bubble">${(m.text||'').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
+      ${m.prog&&(ST.progs||{})[m.prog]?'<button type="button" class="cm-b pri chat-prog" onclick="apriConsegna()">Apri il programma</button>':''}
       <div class="chat-time">${timeStr}${status}</div>
     </div>`;
   }).join('');
