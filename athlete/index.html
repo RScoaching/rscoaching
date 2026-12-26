@@ -1165,6 +1165,10 @@ body::before,body::after,.bcard::before,.workout-hero::before{display:none!impor
 .f7-rpe{appearance:none;width:100%;margin-top:10px;background:rgba(255,106,46,.10);border:1px solid rgba(255,106,46,.3);color:#FF9A6B;font:600 13px var(--ff);padding:11px;border-radius:11px;cursor:pointer}
 .f7-again{display:block;text-align:center;font:600 13px var(--ff);color:var(--muted);text-decoration:none;padding:10px;border-radius:11px;border:1px solid var(--line6)}
 .sess-card.fatta7+.sess-card{border-top:1px solid var(--line6)!important;padding-top:10px}
+.rec7{margin-top:18px}.rec7-t{font-size:15px;font-weight:600;color:var(--text);margin-bottom:8px}
+.rec7-b{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:60px;padding:10px 16px;margin-bottom:8px;border-radius:14px;border:1px solid rgba(255,214,196,.14);background:rgba(255,214,196,.05);color:var(--white,#F4F1EC);font:inherit;text-align:left;cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1)}
+.rec7-b:active{transform:scale(.98)}.rec7-b b{display:block;font-size:16px;font-weight:600}.rec7-b i{font-style:normal;font-size:14px;color:var(--muted)}.rec7-b em{font-style:normal;font-size:15px;font-weight:600;color:#FF9A6B}
+@media(prefers-reduced-motion:reduce){.rec7-b{transition:none}}
 .f7-pross{font-size:13px;color:var(--muted);padding:10px 0 2px;border-top:1px solid var(--line6);margin-top:8px}
 /* check-in: foglio e pagina */
 .ci7-body{max-height:74vh;overflow-y:auto;padding-bottom:18px}
@@ -2020,6 +2024,7 @@ html body .ps7.oggi{background:var(--primary);color:#1A0B05}
 .pw-fase{font:500 12px/1.4 var(--ff);color:var(--mut8);margin-top:2px}
 .chat-prog{align-self:flex-start;margin-top:8px}
 .sv-x{width:44px!important;height:44px!important;top:6px!important;right:10px!important}
+.sv-body{padding-top:20px}
 </style>
 </head>
 <body>
@@ -4283,14 +4288,15 @@ async function loadTodayPlan(athlete,records,best1rm,targetDayIdx){
     for(const [progId,prog] of myProgs){
       const weeks=Object.entries(prog.weeks||{}).sort((a,b)=>a[1].order-b[1].order);
       const wi=settAttiva(progId,prog,weeks.length);if(wi<0||!weeks[wi])continue;
-      const cerca=(w,dal,off)=>Object.values((weeks[w]&&weeks[w][1].sessions)||{}).filter(s=>s&&s.dayOfWeek!=null&&s.dayOfWeek>dal).sort((a,b)=>a.dayOfWeek-b.dayOfWeek).map(s=>({s,d:s.dayOfWeek,off}))[0];
+      // una seduta gia' registrata in anticipo non e' la prossima
+      const cerca=(w,dal,off)=>Object.entries((weeks[w]&&weeks[w][1].sessions)||{}).filter(([sid,s])=>s&&s.dayOfWeek!=null&&s.dayOfWeek>dal&&!ST.logs.some(l=>l.progId===progId&&+l.weekIdx===w&&String(l.sessId)===String(sid))).map(([,s])=>s).sort((a,b)=>a.dayOfWeek-b.dayOfWeek).map(s=>({s,d:s.dayOfWeek,off}))[0];
       const c=cerca(wi,dayIdx,0)||cerca(wi+1,-1,1);
       if(c&&(!pross||c.off*7+c.d<pross.off*7+pross.d))pross=c;
     }
     const prossTxt=pross?'Prossima seduta: '+(pross.s.name||'allenamento')+', '+(pross.off?GG[pross.d]+' prossimo':GG[pross.d])+'.':'Nessuna seduta in programma nei prossimi giorni.';
     // giorno senza programma ma con un allenamento registrato (squadra, partita, extra)
     const fattiR=fattiGiornoHtml(dayIdx);
-    wrap.innerHTML=fattiR?fattiR+`<div class="f7-pross">${prossTxt}</div>`:renderNoPlan('Giorno di riposo',prossTxt);
+    wrap.innerHTML=(fattiR?fattiR+`<div class="f7-pross">${prossTxt}</div>`:renderNoPlan('Giorno di riposo',prossTxt))+(dayIdx===todayIdx&&!fattiR?daRecuperareHtml(todayIdx):'');
     return;
   }
 
@@ -4323,6 +4329,21 @@ async function loadTodayPlan(athlete,records,best1rm,targetDayIdx){
 // non era ancora stata fatta: ora la settimana si disegna dai registri veri
 function updateWeekDotToday(){}
 
+// giorno di riposo con sedute della settimana rimaste indietro: si aprono da qui (al massimo due,
+// le piu' recenti; le facoltative e le partite no)
+function daRecuperareHtml(oggi){
+  const P=pianoSett(),L=[];
+  for(let i=oggi-1;i>=0;i--)P[i].forEach(x=>{if(!x.pid||x.tipo==='match'||x.tipo==='riposo'||logDi(x))return;
+    const W=Object.entries(((ST.progs||{})[x.pid]||{}).weeks||{}).sort((a,b)=>(a[1].order||0)-(b[1].order||0)),s=W[x.wi]&&(W[x.wi][1].sessions||{})[x.sid];
+    if(s&&s.opz)return;
+    // registrata senza collegamento (stesso nome, stessa settimana): e' gia' fatta
+    const n=String(x.nome||'').trim().toLowerCase(),l0=lunTs();
+    if(ST.logs.some(l=>l.ts>=l0&&l.ts<_tsPiu(l0,7)&&String(l.sessName||'').trim().toLowerCase()===n))return;
+    L.push({x,i});});
+  if(!L.length)return '';
+  const GG=['lunedi\'','martedi\'','mercoledi\'','giovedi\'','venerdi\'','sabato','domenica'];
+  return `<div class="rec7"><div class="rec7-t">Da recuperare, se te la senti</div>${L.slice(0,2).map(({x,i})=>`<button type="button" class="rec7-b" onclick="apriSeduta('${x.pid}',${x.wi},'${x.sid}')"><span><b>${escH(x.nome)}</b><i>era ${GG[i]}</i></span><em>Apri</em></button>`).join('')}</div>`;
+}
 function renderNoPlan(title,sub){
   return `<div class="no-plan np-c"><div class="np-icon">${_ri('recupero')}</div><div class="np-txt"><div class="np-title">${title}</div><div class="np-sub">${sub}</div></div><button type="button" class="np-go" onclick="bnSwitch('piano',document.querySelectorAll('.bn-item')[1])">Vedi il piano</button></div>`;
 }
