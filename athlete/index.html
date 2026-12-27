@@ -197,6 +197,11 @@ body::before{
 .ex-video-btn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:7px;background:rgba(255,106,46,.1);border:1px solid rgba(255,106,46,.22);color:var(--primary2);font-size:11px;text-decoration:none;flex-shrink:0;transition:background-color .2s,border-color .2s,color .2s,box-shadow .2s,transform .2s,opacity .2s;}
 .ex-video-btn:active{background:rgba(255,106,46,.25);transform:scale(.94);}
 .sess-action{padding:10px 16px 13px;display:flex;gap:8px;}
+.nr-b{display:block;width:100%;min-height:44px;margin-top:6px;border:0;background:transparent;color:#C9BDB4;font:600 14px var(--ff);text-decoration:underline;text-underline-offset:4px;text-decoration-color:rgba(255,214,196,.3);cursor:pointer}.nr-b:active{transform:scale(.97)}
+.nr-ok{margin:10px 0 2px;text-align:center;font-size:14px;color:#C9BDB4}
+.nr-s{padding:6px 14px 10px}.nr-s h3{margin:0 44px 4px 0;font:700 20px/1.2 var(--ff);color:#F4F1EC}.nr-s p{margin:0 0 14px;font-size:14px;line-height:1.5;color:#C9BDB4}.nr-s h4{margin:16px 0 8px;font:600 15px var(--ff);color:#F4F1EC}
+.nr-s button{display:block;width:100%;min-height:50px;margin-bottom:8px;padding:8px 16px;text-align:left;border-radius:12px;border:1px solid rgba(255,214,196,.14);background:rgba(255,214,196,.05);color:#F4F1EC;font:600 15px var(--ff);cursor:pointer}.nr-s button:active{transform:scale(.98)}
+.nr-g{display:flex;flex-wrap:wrap;gap:8px}.nr-g button{width:auto;flex:1 1 30%;margin:0;text-align:center}
 .start-btn{
   flex:1;display:flex;align-items:center;justify-content:center;gap:6px;
   padding:9px 16px;
@@ -3787,7 +3792,7 @@ function pianoSett(){
   Object.entries(ST.progs||{}).filter(([pid,p])=>p&&p.assignedTo&&p.assignedTo[aid]&&!p.archived&&progInCorso(pid,p)).forEach(([pid,p])=>{
     const W=Object.entries(p.weeks||{}).sort((a,b)=>(a[1].order||0)-(b[1].order||0));
     const wi=settAttiva(pid,p,W.length);const w=W[wi];if(!w)return;
-    Object.entries(w[1].sessions||{}).forEach(([sid,s])=>{if(s&&s.dayOfWeek!=null&&g[s.dayOfWeek])g[s.dayOfWeek].push({nome:s.name||'Seduta',tipo:s.type||'pesi',pid,wi,sid});});
+    Object.entries(w[1].sessions||{}).forEach(([sid,s])=>{if(s&&s.dayOfWeek!=null&&g[s.dayOfWeek]&&(!s.saltata||logDi({pid,wi,sid})))g[s.dayOfWeek].push({nome:s.name||'Seduta',tipo:s.type||'pesi',pid,wi,sid});});
   });
   const pm=progAttivo()?{}:(window._weekPlanMap||{});
   for(let i=0;i<7;i++){const raw=pm[String(i)]||pm[i];if(!raw)continue;const ss=raw.type!==undefined?[raw]:Object.values(raw).filter(s=>s&&s.type);ss.filter(s=>s.type!=='riposo').forEach(s=>g[i].push({nome:SESS_LABELS[s.type]||s.type,tipo:s.type}));}
@@ -4126,6 +4131,9 @@ async function loadTodayPlan(athlete,records,best1rm,targetDayIdx){
     // seduta gia' fatta: niente tasto della prevenzione, la carta mostra solo com'e' andata
     if(ph&&!/class="sess-card fatta7"/.test(h)){const b=`<button type="button" class="ph-btn" onclick="apriPrehab('${progId}',${+weekIdx},'${sessId}')"><span class="ph-ic">${_ri('recupero')}</span><b>Prevenzione</b><i>${ph.es.length} esercizi &#183; ~${window.RSPrehab.minuti(ph)}'</i></button>`;
       const k=h.indexOf('<div class="sess-action">');h=k>=0?h.slice(0,k)+b+h.slice(k):h.replace(/<\/div>\s*$/,b+'</div>');}
+    // la seduta di questa settimana non ancora fatta: si avvisa il preparatore in due tocchi
+    if(sx&&!sx.saltata&&type!=='match'&&!/class="sess-card fatta7"/.test(h)&&+weekIdx===settAttiva(progId,ST.progs[progId],Object.keys(ST.progs[progId].weeks||{}).length)){
+      const ho=nrGia(progId,weekIdx,sessId);h=h.replace(/<\/div>\s*$/,(ho?'<p class="nr-ok">Avviso mandato al preparatore</p>':`<button type="button" class="nr-b" onclick="nrApri('${progId}',${+weekIdx},'${sessId}')">Non riesco a farla</button>`)+'</div>');}
     return h;
   }
   function sessionCard0(type,title,note,exercises,extra,progId,weekIdx,sessId,progName,corsaFasi){
@@ -4271,7 +4279,7 @@ async function loadTodayPlan(athlete,records,best1rm,targetDayIdx){
     if(wi<0)continue;
     const [,wkData]=weeks[wi];
     const sessions=Object.entries(wkData.sessions||{}).sort((a,b)=>(a[1].order||0)-(b[1].order||0));
-    const daySessions=sessions.filter(([,s])=>s.dayOfWeek===dayIdx||s.dayOfWeek===null||s.dayOfWeek===undefined);
+    const daySessions=sessions.filter(([sid,s])=>(!s.saltata||logDi({pid:progId,wi,sid}))&&(s.dayOfWeek===dayIdx||s.dayOfWeek===null||s.dayOfWeek===undefined));
     for(const [sid,s] of daySessions){
       if(!_firstPT)_firstPT=s.type||null;
       const exs=Object.values(s.exercises||{}).sort((a,b)=>(a.order||0)-(b.order||0));
@@ -4289,7 +4297,7 @@ async function loadTodayPlan(athlete,records,best1rm,targetDayIdx){
       const weeks=Object.entries(prog.weeks||{}).sort((a,b)=>a[1].order-b[1].order);
       const wi=settAttiva(progId,prog,weeks.length);if(wi<0||!weeks[wi])continue;
       // una seduta gia' registrata in anticipo non e' la prossima
-      const cerca=(w,dal,off)=>Object.entries((weeks[w]&&weeks[w][1].sessions)||{}).filter(([sid,s])=>s&&s.dayOfWeek!=null&&s.dayOfWeek>dal&&!ST.logs.some(l=>l.progId===progId&&+l.weekIdx===w&&String(l.sessId)===String(sid))).map(([,s])=>s).sort((a,b)=>a.dayOfWeek-b.dayOfWeek).map(s=>({s,d:s.dayOfWeek,off}))[0];
+      const cerca=(w,dal,off)=>Object.entries((weeks[w]&&weeks[w][1].sessions)||{}).filter(([sid,s])=>s&&!s.saltata&&s.dayOfWeek!=null&&s.dayOfWeek>dal&&!ST.logs.some(l=>l.progId===progId&&+l.weekIdx===w&&String(l.sessId)===String(sid))).map(([,s])=>s).sort((a,b)=>a.dayOfWeek-b.dayOfWeek).map(s=>({s,d:s.dayOfWeek,off}))[0];
       const c=cerca(wi,dayIdx,0)||cerca(wi+1,-1,1);
       if(c&&(!pross||c.off*7+c.d<pross.off*7+pross.d))pross=c;
     }
@@ -4528,6 +4536,32 @@ window.phTimer=b=>{
   b._t=setInterval(()=>{r--;if(r>0){b.textContent=fmt(r);return;}clearInterval(b._t);b._t=null;b.classList.remove('on');b.textContent='Fatto';try{navigator.vibrate&&navigator.vibrate([250,120,250]);}catch(e){}},1000);
 };
 window.phFoto=src=>{const o=document.createElement('div');o.className='ph-zoom';o.innerHTML=`<img src="${src}" alt="">`;o.onclick=()=>o.remove();document.body.appendChild(o);};
+/* Non riesco a farla: motivo in uno o due tocchi, il messaggio parte in chat con i dati della seduta
+   (campo adatta) e al preparatore si apre la proposta gia' pronta. */
+function nrK(p,w,s){return 'rs_nr_'+aid+'_'+p+'_'+w+'_'+s;}
+function nrGia(p,w,s){try{return Date.now()-(+localStorage.getItem(nrK(p,w,s))||0)<6*864e5;}catch(e){return false;}}
+let _nr=null;
+window.nrApri=(pid,wi,sid)=>{
+  const W=Object.entries(((ST.progs||{})[pid]||{}).weeks||{}).sort((a,b)=>(a[1].order||0)-(b[1].order||0)),s=W[wi]&&(W[wi][1].sessions||{})[sid];if(!s)return;
+  _nr={pid,wi,sid,nome:s.name||'la seduta'};
+  svApri(`<div class="nr-s"><h3>${escH(_nr.nome)}</h3><p>Cosa succede? Il preparatore riceve il messaggio e sistema la settimana.</p>
+    <button type="button" onclick="nrManda('salta')">Oggi non posso allenarmi</button>
+    <button type="button" onclick="nrPasso('tempo')">Ho poco tempo</button>
+    <button type="button" onclick="nrPasso('stanco')">Ho molta stanchezza</button>
+    <button type="button" onclick="nrPasso('dolore')">Ho un dolore</button>
+    <button type="button" onclick="nrManda('malato')">Ho l'influenza o la febbre</button><div id="nr-2" aria-live="polite"></div></div>`);};
+window.nrPasso=t=>{const e=document.getElementById('nr-2'),b=(l,a)=>`<button type="button" onclick="${a}">${l}</button>`;if(!e||!_nr)return;
+  if(t==='tempo')e.innerHTML='<h4>Quanto tempo hai?</h4><div class="nr-g">'+[20,30,45].map(m=>b(m+' minuti',`nrManda('tempo',{min:${m}})`)).join('')+'</div>';
+  if(t==='stanco')e.innerHTML='<h4>Da quanto?</h4><div class="nr-g">'+b('Solo oggi',"nrManda('stanco',{liv:1})")+b('Da qualche giorno',"nrManda('stanco',{liv:2})")+'</div>';
+  if(t==='dolore')e.innerHTML='<h4>Dove?</h4><div class="nr-g">'+Object.entries((window.RSAdatta||{}).ZONE||{}).map(([k,z])=>b(escH(z.n),`nrZona('${k}')`)).join('')+'</div>';
+  e.scrollIntoView({block:'nearest'});};
+window.nrZona=k=>{const e=document.getElementById('nr-2');if(!e)return;e.innerHTML='<h4>Quanto fa male, da 0 a 10?</h4><div class="nr-g">'+[['Fino a 3',1],['4 o 5',2],['Oltre 5, o zoppico',3]].map(([l,v])=>`<button type="button" onclick="nrManda('dolore',{zona:'${k}',liv:${v}})">${l}</button>`).join('')+'</div>';};
+window.nrManda=async(tipo,x)=>{const n=_nr;if(!n||n.via)return;n.via=1;x=x||{};const z=x.zona&&window.RSAdatta?window.RSAdatta.ZONE[x.zona].n.toLowerCase():'';
+  const text={salta:`Non riesco a fare ${n.nome}: oggi non posso allenarmi.`,tempo:`Per ${n.nome} ho solo ${x.min} minuti.`,stanco:x.liv===2?`Ho molta stanchezza da qualche giorno, non me la sento di fare ${n.nome}.`:`Oggi ho molta stanchezza, non me la sento di fare ${n.nome}.`,dolore:`Ho un dolore (${z}, ${x.liv===1?'fino a 3 su 10':x.liv===2?'4 o 5 su 10':'oltre 5 su 10'}) e devo fare ${n.nome}.`,malato:`Ho l'influenza o la febbre, non riesco a fare ${n.nome}.`}[tipo];
+  try{await push(ref(db,`chat/${aid}/messages`),{ts:Date.now(),text,from:'athlete',fromName:window._ath?.name||'Atleta',read:false,adatta:Object.assign({tipo,pid:n.pid,wi:n.wi,sid:n.sid},x)});
+    try{localStorage.setItem(nrK(n.pid,n.wi,n.sid),Date.now());}catch(e){}
+    chiudiSeduta();showToast('Messaggio mandato al preparatore');progsRidisegna();
+  }catch(e){n.via=0;showToast('Non mandato: controlla la rete e riprova');}};
 window.chiudiSeduta=()=>{document.getElementById('sv-overlay')?.classList.remove('open');document.getElementById('sv-sheet')?.classList.remove('open');};
 // le sedute registrate in un giorno della settimana, anche fuori programma
 function fattiGiornoHtml(i){
@@ -4656,14 +4690,14 @@ function renderPrograms(progData){
         const aperta=isActive&&wi===cur;
         // fatte nella settimana del programma: per quella in corso e per quelle passate
         // anche una seduta della settimana dopo fatta in anticipo conta come fatta
-        const nF=sessions.filter(([sid])=>logProg(pid,wi,sid)).length;
-        const metaW=sessions.length&&nF===sessions.length?`${_ri('ok')} Completata`:(wi<=cur||nF)&&sessions.length?`${nF} di ${sessions.length} ${sessions.length===1?'fatta':'fatte'}`:`${sessions.length} ${sessions.length===1?'seduta':'sedute'}`;
+        const nF=sessions.filter(([sid])=>logProg(pid,wi,sid)).length,nS=sessions.filter(([sid,x])=>!x.saltata||logProg(pid,wi,sid)).length;
+        const metaW=nS&&nF===nS?`${_ri('ok')} Completata`:(wi<=cur||nF)&&nS?`${nF} di ${nS} ${nS===1?'fatta':'fatte'}`:`${nS} ${nS===1?'seduta':'sedute'}`;
         // le date vere della settimana, se il preparatore ha messo l'inizio del programma
         const lw=ini?_piuGiorni(_lunedi(ini),wi*7):null;
         const per=lw?pcPeriodo(lw):'';
         // i sette giorni: allenamento fatto, da fare, oggi, saltato o riposo
         const gg=[0,1,2,3,4,5,6].map(d=>{
-          const qui=sessions.filter(([,x])=>x.dayOfWeek===d);if(!qui.length)return 'r';
+          const qui=sessions.filter(([sid,x])=>x.dayOfWeek===d&&(!x.saltata||logProg(pid,wi,sid)));if(!qui.length)return 'r';
           if(qui.some(([sid])=>logProg(pid,wi,sid)))return 'ok';
           if(wi<cur||(wi===cur&&d<oggiG))return 'no';
           return wi===cur&&d===oggiG?'og':'pr';
@@ -4672,7 +4706,7 @@ function renderPrograms(progData){
         const nome=String(w.label||'').replace(/^S\d+\s*/,'');
         return `<button type="button" class="week-row pw${wi===cur?' current-week':''}${wi<cur?' passata':''}" onclick="toggleWeek('${wid}')" aria-expanded="${aperta}" aria-controls="wsess-${wid}">
           <div class="pw-t"><div class="week-row-name">Settimana ${wi+1}${wi===cur?'<span class="pw-ora">in corso</span>':''}</div>
-          <div class="week-row-meta${nF===sessions.length&&sessions.length?' tutte':''}">${per?per+' · ':''}${metaW}</div>${nome?'<div class="pw-fase">'+escH(nome)+'</div>':''}</div>
+          <div class="week-row-meta${nF===nS&&nS?' tutte':''}">${per?per+' · ':''}${metaW}</div>${nome?'<div class="pw-fase">'+escH(nome)+'</div>':''}</div>
           ${strip}
           <span class="pc-chev${aperta?' su':''}" id="wchev-${wid}">${_ri('destra')}</span>
         </button>
@@ -4685,6 +4719,7 @@ function renderPrograms(progData){
             // fatta in un altro giorno: della stessa settimana basta il giorno, se no anche il mese
             const fuori=lw&&(d<lw||d.getTime()>=_piuGiorni(lw,7).getTime());
             st=`<span class="ps7 ok">${_ri('ok')}${!altro?'fatta':fuori?'fatta '+d.getDate()+' '+d.toLocaleDateString('it-IT',{month:'short'}).replace('.',''):'fatta '+GGL[(d.getDay()+6)%7]+' '+d.getDate()}</span>`;}
+          else if(s.saltata)st='<span class="ps7 no">'+(s.saltata.c?'tolta':'saltata')+'</span>';
           else if(wi<cur||(wi===cur&&s.dayOfWeek!=null&&s.dayOfWeek<oggiG))st='<span class="ps7 no">non fatta</span>';
           else if(wi===cur&&s.dayOfWeek===oggiG)st='<span class="ps7 oggi">oggi</span>';
           return `
