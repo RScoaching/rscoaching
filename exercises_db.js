@@ -847,8 +847,8 @@ window.getExBycat = function(cat){
 // SERVICE WORKER DELL'APP ATLETA (recupero visibile a schermo bloccato)
 // La lista dei file pubblicati e' fissa, percio' il service worker vive in questo file, che e' gia'
 // online e sta nella cartella principale (scope di tutto il sito). Le pagine lo registrano con
-// navigator.serviceWorker.register('../exercises_db.js', {scope:'../'}). Non intercetta la rete
-// (niente fetch, niente cache): mostra le notifiche del recupero e riapre la seduta al tocco.
+// navigator.serviceWorker.register('../exercises_db.js', {scope:'../'}). Mostra le notifiche del
+// recupero, riapre la seduta al tocco e fa aprire l'app dell'atleta anche senza rete (vedi SENZA RETE).
 // Messaggi dalla seduta: {tipo:'rec', fine:ms, dopo:testo, url} e {tipo:'stop'}.
 // ============================================================
 if (typeof ServiceWorkerGlobalScope !== 'undefined' && self instanceof ServiceWorkerGlobalScope) {
@@ -915,8 +915,53 @@ if (typeof ServiceWorkerGlobalScope !== 'undefined' && self instanceof ServiceWo
       giro();
     });
   }
-  self.addEventListener('install', function(e){ self.skipWaiting(); });
-  self.addEventListener('activate', function(e){ e.waitUntil(self.clients.claim()); });
+  // SENZA RETE: solo le pagine dell'atleta e i file che usano. Prima la rete; se manca o tarda 3 secondi,
+  // la copia sul telefono. Il database e le pagine del coach non passano mai di qui.
+  var CACHE = 'rs-app-v1', BASE = self.registration.scope;
+  var FB = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-';
+  var PRIMA = ['athlete/', 'athlete/session.html', 'athlete/accesso.js', 'exercises_db.js', 'coach/sidebar.js', 'coach/prevenzione_data.js'].map(function(x){ return BASE + x; })
+    .concat([FB + 'app.js', FB + 'database.js', FB + 'auth.js', 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js']);
+  function chiave(u) {
+    var p = u.origin + u.pathname;
+    return p.replace(/\/athlete(\/index\.html)?$/, '/athlete/');
+  }
+  function salva(k, r) {
+    if (!r || r.redirected || !(r.ok || r.type === 'opaque')) return Promise.resolve();
+    return caches.open(CACHE).then(function(c){ return c.put(k, r); }).catch(function(){});
+  }
+  self.addEventListener('install', function(e){
+    self.skipWaiting();
+    // un file che non arriva non blocca gli altri
+    e.waitUntil(Promise.all(PRIMA.map(function(u){ return fetch(u, { cache: 'no-cache' }).then(function(r){ return salva(u, r); }).catch(function(){}); })));
+  });
+  self.addEventListener('activate', function(e){
+    e.waitUntil(caches.keys().then(function(L){ return Promise.all(L.filter(function(k){ return /^rs-app-/.test(k) && k !== CACHE; }).map(function(k){ return caches.delete(k); })); }).then(function(){ return self.clients.claim(); }));
+  });
+  self.addEventListener('fetch', function(e){
+    var q = e.request; if (q.method !== 'GET') return;
+    var u = new URL(q.url), nostro = q.url.indexOf(BASE) === 0, via = nostro ? q.url.slice(BASE.length).split(/[?#]/)[0] : '';
+    var daAtleta = /\/athlete(\/|$|\?)/.test(q.referrer || '') || /^athlete(\/|$)/.test(via);
+    // file che non cambiano mai a parita' di indirizzo: prima la copia
+    var fisso = /^https:\/\/(www\.gstatic\.com\/firebasejs|fonts\.gstatic\.com|cdnjs\.cloudflare\.com)\//.test(q.url) || /^coach\/prev\//.test(via);
+    var caratteri = u.hostname === 'fonts.googleapis.com';
+    if (!fisso && !caratteri && !(nostro && daAtleta && /^(athlete(\/|$)|exercises_db\.js|coach\/[^/]+\.(js|png|webmanifest))/.test(via))) return;
+    var k = nostro ? chiave(u) : q.url;
+    if (fisso) {
+      e.respondWith(caches.match(k).then(function(c){ return c || fetch(q).then(function(r){ var x = r.clone(); e.waitUntil(salva(k, x)); return r; }); }));
+      return;
+    }
+    e.respondWith(new Promise(function(ok, ko){
+      var fatto = false;
+      function dai(r){ if (!fatto) { fatto = true; ok(r); } }
+      function ripiego(err){ return caches.match(k).then(function(c){ if (c) dai(c); else if (err && !fatto) { fatto = true; ko(err); } }); }
+      var t = setTimeout(function(){ ripiego(); }, 3000);
+      e.waitUntil(fetch(q).then(function(r){
+        clearTimeout(t); var x = r.clone();
+        if (r.status >= 500) return ripiego().then(function(){ dai(r); });
+        dai(r); return salva(k, x);
+      }, function(err){ clearTimeout(t); return ripiego(err); }));
+    }));
+  });
   self.addEventListener('message', function(e){
     var m = e.data || {};
     // stop dalla pagina: via il timer, ma l'avviso "Recupero finito" resta finche' l'atleta non lo vede

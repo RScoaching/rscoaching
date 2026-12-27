@@ -118,7 +118,7 @@ export async function accessoAtleta(app, aid, opz) {
   opz = opz || {};
   const auth = getAuth(app);
   const DB = app.options.databaseURL;
-  window.rsEsciAtleta = () => signOut(auth).then(() => { scrivi(CHIAVE_EMAIL, ''); location.reload(); });
+  window.rsEsciAtleta = () => signOut(auth).then(dimentica).then(() => { scrivi(CHIAVE_EMAIL, ''); location.reload(); });
 
   // arrivo dal link dell'email
   if (isSignInWithEmailLink(auth, location.href)) {
@@ -132,10 +132,13 @@ export async function accessoAtleta(app, aid, opz) {
     history.replaceState(null, '', location.pathname + '?id=' + encodeURIComponent(aid || ''));
   }
   if (!aid) return;
-  const prova = tok => fetch(DB + '/athletes/' + encodeURIComponent(aid) + '/name.json' + (tok ? '?auth=' + encodeURIComponent(tok) : ''), { cache: 'no-store' });
+  // 4 secondi e mezzo al massimo: con una tacca di segnale non si resta fermi, si apre con i dati del telefono
+  const prova = tok => { const c = new AbortController(), t = setTimeout(() => c.abort(), 4500);
+    return fetch(DB + '/athletes/' + encodeURIComponent(aid) + '/name.json' + (tok ? '?auth=' + encodeURIComponent(tok) : ''), { cache: 'no-store', signal: c.signal }).finally(() => clearTimeout(t)); };
+  if (navigator.onLine === false) return;
   // via veloce: atleta senza email per l'accesso (basta il link). Una richiesta, senza aspettare il login.
   try { const r0 = await prova(''); if (r0.ok) { chiudi(); return; } }
-  catch (e) { return; } // senza rete: l'app mostra quello che ha in memoria, come prima
+  catch (e) { lenta = true; return; } // senza rete: l'app mostra quello che ha in memoria, come prima
 
   const utente = await new Promise(ok => { const stop = onAuthStateChanged(auth, u => { stop(); ok(u); }); });
   let tok = '';
@@ -146,4 +149,182 @@ export async function accessoAtleta(app, aid, opz) {
   if (opz.altrove) { location.replace(opz.altrove); return new Promise(() => {}); }
   chiediEmail(auth, aid, utente && utente.email ? 'Questo link non e\' collegato a ' + utente.email + '.' : '');
   return new Promise(() => {}); // si resta sulla schermata di accesso
+}
+
+/* ==========================================================================
+   SENZA RETE
+   memoria() avvolge le funzioni del database usate dall'app atleta:
+   - ogni lettura riuscita resta sul telefono (Cache API, rs-dati-v1); se la rete
+     manca o non risponde si usa quella copia, con un avviso in alto;
+   - i dati che l'atleta scrive (check-in, RPE, messaggi, massimali...) passano da
+     una coda sul telefono (rs_coda_<atleta>) e partono da soli appena c'e' rete,
+     anche se nel frattempo l'app e' stata chiusa. Stesso percorso = un invio solo.
+   Le sedute finite hanno gia' la loro coda (rs_coda_logs_<atleta>).
+   ========================================================================== */
+const DATI_CACHE = 'rs-dati-v1';
+let lenta = false;   // gia' visto che la rete non risponde: le letture dopo non aspettano di nuovo
+// si scrive sempre dal vivo o non serve tenerlo: niente copia
+const NO_COPIA = /^(live_sessioni|sync_stato|sync_richiesta|video_dati|garmin_tracce|garmin_allenamenti)(\/|$)/;
+// solo dati dell'atleta che si possono rimandare senza cancellare il lavoro del preparatore
+const IN_CODA = /^(questionnaires|checkins|sessions|chat|rm_records|habits|prehab_fatti|body_comp|race_times|goals)\/|^session_logs\/[^/]+\/[^/]+\/duration$/;
+const copia = v => v === undefined ? null : JSON.parse(JSON.stringify(v));
+
+export function memoria(aid, fb, db) {
+  const CODA = 'rs_coda_' + aid;
+  const perc = r => typeof r.path === 'string' ? r.path : decodeURIComponent(new URL(r.toString()).pathname.replace(/^\//, ''));
+  const url = p => location.origin + '/__rs/' + encodeURIComponent(aid) + '/' + p.split('/').map(encodeURIComponent).join('/');
+  const fuori = () => navigator.onLine === false;
+  const negato = e => /permission/i.test(String(e && (e.code || e.message) || ''));
+
+  // ---------- copia sul telefono ----------
+  async function tieni(p, v) {
+    if (NO_COPIA.test(p) || !('caches' in window)) return;
+    try {
+      const t = JSON.stringify({ ts: Date.now(), v: v === undefined ? null : v });
+      if (t.length > 6e6) return;
+      await (await caches.open(DATI_CACHE)).put(url(p), new Response(t, { headers: { 'content-type': 'application/json' } }));
+    } catch (e) {}
+  }
+  async function presa(p) {
+    if (NO_COPIA.test(p) || !('caches' in window)) return null;
+    try { const r = await (await caches.open(DATI_CACHE)).match(url(p)); return r ? await r.json() : null; } catch (e) { return null; }
+  }
+  // cio' che e' ancora in coda si vede gia' nei dati letti dal telefono
+  function conCoda(p, v) {
+    const K = p.split('/');
+    Object.entries(coda()).forEach(([q, o]) => {
+      const Q = q.split('/');
+      if (Q.length >= K.length) {
+        if (Q.slice(0, K.length).join('/') !== p) return;
+        const resto = Q.slice(K.length);
+        if (!resto.length) { v = o.op === 'set' ? copia(o.v) : Object.assign({}, v || {}, copia(o.v)); return; }
+        if (v == null || typeof v !== 'object') v = {};
+        let n = v;
+        resto.slice(0, -1).forEach(k => { if (n[k] == null || typeof n[k] !== 'object') n[k] = {}; n = n[k]; });
+        const u = resto[resto.length - 1];
+        if (o.op === 'set') { if (o.v === null) delete n[u]; else n[u] = copia(o.v); } else n[u] = Object.assign({}, n[u] || {}, copia(o.v));
+      } else if (K.slice(0, Q.length).join('/') === q) {
+        const x = K.slice(Q.length).reduce((n, k) => n == null ? undefined : n[k], o.v);
+        if (o.op === 'set') v = copia(x); else if (x !== undefined) v = copia(x);
+      }
+    });
+    return v;
+  }
+  const foto = (p, v) => ({ val: () => v, exists: () => v !== null && v !== undefined, key: p.split('/').pop(), dalTelefono: true });
+
+  // ---------- avviso ----------
+  let tsCopia = 0;
+  function avviso() {
+    const n = Object.keys(coda()).length;
+    let el = document.getElementById('rs-rete');
+    if (!tsCopia && !(fuori() && n)) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('div'); el.id = 'rs-rete'; el.setAttribute('role', 'status');
+      el.style.cssText = 'position:relative;z-index:5;padding:calc(8px + env(safe-area-inset-top)) 16px 8px;background:#2a1c10;color:#ffd9a8;font:500 13px/1.4 Geist,Inter,system-ui,sans-serif;text-align:center';
+      document.body.prepend(el);
+    }
+    const d = new Date(tsCopia || Date.now()), oggi = d.toDateString() === new Date().toDateString();
+    const quando = oggi ? 'alle ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : 'il ' + d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' });
+    el.textContent = 'Senza rete. ' + (tsCopia ? 'Vedi i dati salvati ' + quando + '. ' : '') + 'Quello che segni resta sul telefono e parte da solo.';
+  }
+  function viva() { lenta = false; if (tsCopia) { tsCopia = 0; avviso(); } }
+
+  // ---------- letture ----------
+  function get(r) {
+    const p = perc(r);
+    return new Promise((ok, ko) => {
+      let fatto = false;
+      const fine = (f, x) => { if (!fatto) { fatto = true; f(x); } };
+      const ripiego = async err => {
+        const c = await presa(p);
+        if (fatto) return true;
+        if (!c) { if (err) fine(ko, err); return false; }
+        tsCopia = c.ts; lenta = true; avviso(); fine(ok, foto(p, conCoda(p, c.v))); return true;
+      };
+      fb.get(r).then(s => { if (!fatto) viva(); tieni(p, s.val()); fine(ok, s); },
+        e => negato(e) ? fine(ko, e) : ripiego(e));
+      if (fuori()) ripiego(new Error('Senza rete'));
+      else { setTimeout(() => { if (!fatto) ripiego(); }, lenta ? 600 : 5000); setTimeout(() => { if (!fatto) ripiego(new Error('rete lenta')); }, 20000); }
+    });
+  }
+  // chi sta guardando i dati del telefono vede subito anche cio' che e' appena finito in coda
+  const ascolti = new Set();
+  function rinfresca(q) { ascolti.forEach(a => { if (a.c && (q.startsWith(a.p + '/') || a.p.startsWith(q + '/') || q === a.p)) setTimeout(() => { if (a.c) a.cb(foto(a.p, conCoda(a.p, copia(a.c.v)))); }, 0); }); }
+  function onValue(r, cb, ko) {
+    const p = perc(r), a = { p, cb, c: null };
+    let vista = false, tmr = null, ult;
+    ascolti.add(a);
+    const stop = fb.onValue(r, s => {
+      vista = true; a.c = null; viva(); ult = s.val();
+      clearTimeout(tmr); tmr = setTimeout(() => tieni(p, ult), 400);
+      cb(s);
+    }, ko || (() => {}));
+    setTimeout(async () => {
+      if (vista) return;
+      const c = await presa(p);
+      if (vista || !c) return;
+      a.c = c; tsCopia = c.ts; lenta = true; avviso(); cb(foto(p, conCoda(p, copia(c.v))));
+    }, fuori() ? 0 : lenta ? 600 : 4000);
+    return () => { ascolti.delete(a); stop(); };
+  }
+
+  // ---------- scritture ----------
+  function coda() { try { return JSON.parse(localStorage.getItem(CODA) || '{}') || {}; } catch (e) { return {}; } }
+  function codaScrivi(c) { try { if (Object.keys(c).length) localStorage.setItem(CODA, JSON.stringify(c)); else localStorage.removeItem(CODA); return true; } catch (e) { return false; } }
+  function togli(p, id) { const c = coda(); if (c[p] && c[p].id === id) { delete c[p]; codaScrivi(c); } }
+  function metti(p, op, v) {
+    const c = coda(), prima = c[p], id = Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+    v = copia(v);
+    if (op === 'update' && prima && prima.v !== null) c[p] = { op: prima.op, v: Object.assign({}, prima.v, v), id };
+    else c[p] = { op, v, id };
+    return codaScrivi(c) ? id : null;
+  }
+  function scriviDb(r, op, v, sempre) {
+    const p = perc(r), manda = () => op === 'set' ? fb.set(r, v) : fb.update(r, v);
+    if (!sempre && !IN_CODA.test(p)) return manda();
+    const id = metti(p, op, v);
+    if (!id) return manda();
+    rinfresca(p);
+    return new Promise((ok, ko) => {
+      let detto = false;   // se chi scrive ha gia' avuto il via, un rifiuto arrivato dopo non cancella il dato: si riprova
+      manda().then(() => { togli(p, id); ok(); }, e => { if (negato(e) && !detto) { togli(p, id); ko(e); } else { avviso(); ok(); } });
+      setTimeout(() => { detto = true; avviso(); ok(); }, fuori() ? 0 : lenta ? 1200 : 7000);   // e' in coda: chi scrive non resta fermo
+    });
+  }
+  const set = (r, v) => scriviDb(r, 'set', v);
+  const update = (r, v) => scriviDb(r, 'update', v);
+  const remove = r => IN_CODA.test(perc(r)) ? scriviDb(r, 'set', null) : fb.remove(r);
+  function push(r, v) {
+    const reg = /^session_logs\/[^/]+$/.test(perc(r));
+    if (v === undefined || !(reg || IN_CODA.test(perc(r) + '/x'))) return v === undefined ? fb.push(r) : fb.push(r, v);
+    const n = fb.push(r);
+    return scriviDb(fb.ref(db, perc(r) + '/' + n.key), 'set', v, reg).then(() => n);
+  }
+  let inCorso = false;
+  async function svuota() {
+    if (inCorso || fuori()) return;
+    inCorso = true;
+    let n = 0;
+    try {
+      for (const [p, o] of Object.entries(coda())) {
+        try {
+          const r = fb.ref(db, p);
+          await Promise.race([o.op === 'set' ? fb.set(r, o.v) : fb.update(r, o.v), new Promise((_, ko) => setTimeout(() => ko(new Error('rete lenta')), 15000))]);
+          togli(p, o.id); n++;
+        } catch (e) { if (!negato(e)) break; if (Date.now() - parseInt(o.id) > 7 * 864e5) togli(p, o.id); }   // rifiutato: si riprova per una settimana (login da rifare)
+      }
+    } finally { inCorso = false; }
+    if (n) { viva(); avviso(); }
+  }
+  window.addEventListener('online', svuota);
+  window.addEventListener('offline', avviso);
+  setInterval(() => { if (Object.keys(coda()).length) svuota(); }, 30000);
+  setTimeout(svuota, 1500);
+  return { get, set, update, push, remove, onValue };
+}
+
+// Uscita: sul telefono non resta niente di quell'atleta.
+export async function dimentica() {
+  try { if ('caches' in window) await caches.delete(DATI_CACHE); } catch (e) {}
+  try { Object.keys(localStorage).filter(k => /^(rs_progs_|rs_coda_|rsc_prog_)/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
 }

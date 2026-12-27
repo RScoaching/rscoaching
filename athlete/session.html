@@ -1454,17 +1454,19 @@ html body .ex-nav .ex-dot{width:30px!important;height:30px!important;min-width:3
 <script src="../coach/prevenzione_data.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getDatabase, ref, get, push, set, update } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import { accessoAtleta } from "./accesso.js";
+import * as FB from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import { accessoAtleta, memoria } from "./accesso.js";
 
 const cfg={apiKey:"AIzaSyAayWDWvUQqtAfIlm7qA8kMKxJu2-_y7k4",authDomain:"rscoaching-a6c61.firebaseapp.com",databaseURL:"https://rscoaching-a6c61-default-rtdb.europe-west1.firebasedatabase.app",projectId:"rscoaching-a6c61",storageBucket:"rscoaching-a6c61.firebasestorage.app",messagingSenderId:"499942544251",appId:"1:499942544251:web:bd246cc6846b0fad89e3de"};
 const app=initializeApp(cfg);
-const db=getDatabase(app);
-// domande in piu' del preparatore da fare dopo la seduta
-let QDEFS={};get(ref(db,'questionnaire_defs')).then(x=>{QDEFS=x.val()||{};}).catch(()=>{});
+const db=FB.getDatabase(app),ref=FB.ref;
 
 const p=new URLSearchParams(window.location.search);
 const AID=p.get('id'), PROG=p.get('prog'), WEEK=parseInt(p.get('week')||'0'), SESS=p.get('sess');
+// letture e scritture con copia e coda sul telefono: l'app funziona anche senza rete (athlete/accesso.js, memoria)
+const {get,push,set,update}=memoria(AID,FB,db);
+// domande in piu' del preparatore da fare dopo la seduta
+let QDEFS={};get(ref(db,'questionnaire_defs')).then(x=>{QDEFS=x.val()||{};}).catch(()=>{});
 // accesso: se serve l'email si torna alla pagina principale dell'app, che la chiede (athlete/accesso.js)
 await accessoAtleta(app, AID, { altrove: './?id=' + encodeURIComponent(AID || '') });
 // ?mod=<chiave del registro>: si riapre una seduta gia' fatta per correggerla (serie, kg, cardio, tempo)
@@ -1644,7 +1646,7 @@ async function init(){
   try{
     const [aS,rmS,logsS,liveS]=await Promise.all([
       get(ref(db,`athletes/${AID}`)),
-      get(ref(db,`rm_records/${AID}`)),
+      get(ref(db,`rm_records/${AID}`)).catch(()=>({val:()=>null})),
       get(ref(db,`session_logs/${AID}`)),
       conTempo(get(ref(db,`live_sessioni/${AID}/${LIVE_K}`)),5000).catch(()=>null)
     ]);
@@ -3427,7 +3429,7 @@ async function finish(){
   try{await conTempo(set(_r,_dati),8000);const c=codaLeggi();delete c[_r.key];codaScrivi(c);}catch(e){_inviata=false;}
   window._logInAttesa=!_inviata;
 
-  if(newPRs.length&&_inviata&&!MODLOG){
+  if(newPRs.length&&!MODLOG){
     const exSnap=await get(ref(db,`rm_exercises/${AID}`));
     const exObj=exSnap.val()||{};
     for(const pr of newPRs){
@@ -3637,6 +3639,7 @@ window.saveSessionCheckin=async function(){
     const mn=document.getElementById('ci-min');
     const _min=mn&&+mn.value>0&&+mn.value<400?Math.round(+mn.value):(_sessionStats&&+_sessionStats.dur>0?Math.round(+_sessionStats.dur):null);
     // minuti corretti a mano: si sistema anche il registro della seduta, se no il carico resta sbagliato
+    if(_min&&window._logRef&&window._logRef.key){const c=codaLeggi();if(c[window._logRef.key]){c[window._logRef.key].duration=_min;codaScrivi(c);}}
     if(_min&&window._logRef&&window._logRef.key&&_min!==CI.min0)await set(ref(db,`session_logs/${AID}/${window._logRef.key}/duration`),_min);
     /* Il check-in del mattino non si tocca piu': prima questo lo sovrascriveva e metteva
        l'RPE nella fatica, cosi' il preparatore vedeva "fatica 9" dopo ogni seduta dura.
@@ -3655,12 +3658,13 @@ window.saveSessionCheckin=async function(){
       }),
       ...(Object.keys(CI.extraOk()).length?[update(ref(db,`questionnaires/${AID}/${_dateKey}/extra`),CI.extraOk())]:[])
     ]),10000);
-    document.getElementById('ci-card').innerHTML='<div class="ci-ok"><span class="ci-ok-txt">Inviato al preparatore</span></div>';
+    {let att=false;try{att=!!localStorage.getItem('rs_coda_'+AID);}catch(e){}
+    document.getElementById('ci-card').innerHTML='<div class="ci-ok"><span class="ci-ok-txt">'+(att?'Salvato sul telefono: parte da solo appena torna la rete':'Inviato al preparatore')+'</span></div>';}
     {const rb=document.getElementById('riapri7');if(rb)rb.hidden=true;}
     document.getElementById('done-actions').style.display='flex';
   }catch(e){
     // senza rete i dati restano in attesa e partono appena torna la connessione (tenendo aperta la pagina)
-    if(e&&e.message==='rete lenta'){document.getElementById('ci-card').innerHTML='<div class="ci-ok"><span class="ci-ok-txt">Niente rete: parte appena torna la connessione. Tieni aperta la pagina qualche secondo quando c\'e\' campo.</span></div>';document.getElementById('done-actions').style.display='flex';return;}
+    if(e&&e.message==='rete lenta'){document.getElementById('ci-card').innerHTML='<div class="ci-ok"><span class="ci-ok-txt">Salvato sul telefono: parte da solo appena torna la rete</span></div>';document.getElementById('done-actions').style.display='flex';return;}
     btn.textContent='Invia';btn.disabled=false;
     toast('Non inviato: controlla la connessione e riprova');
   }
