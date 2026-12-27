@@ -1550,7 +1550,7 @@ textarea.onb-in{min-height:110px;resize:vertical;line-height:1.5}
 .vd-play{position:relative;background:#000;border-radius:14px;overflow:hidden}
 .vd-play{display:flex;justify-content:center}.vd-play video{max-width:100%;max-height:62vh;display:block;background:#000}
 .vd-play canvas{position:absolute;pointer-events:none}
-.vd-cap{position:absolute;left:10px;right:10px;bottom:46px;text-align:center;pointer-events:none}.vd-cap span{display:inline-block;background:rgba(0,0,0,.72);color:#fff;font:600 14px/1.4 var(--ff);padding:7px 12px;border-radius:10px;max-width:100%}
+.vd-cap{position:absolute;left:10px;right:10px;top:10px;text-align:center;pointer-events:none}.vd-cap span{display:inline-block;background:rgba(0,0,0,.72);color:#fff;font:600 14px/1.4 var(--ff);padding:7px 12px;border-radius:10px;max-width:100%}
 .vd-load{padding:60px 0;text-align:center;color:var(--mut8);font-size:13px}
 .vd-es{display:inline-flex;font:600 12px var(--ff);padding:5px 10px;border-radius:999px;background:rgba(255,214,196,.08);color:var(--ink8)}
 .vd-es.ok{background:rgba(74,222,128,.14);color:#4ADE80}.vd-es.no{background:rgba(251,191,36,.14);color:#FBBF24}
@@ -4301,7 +4301,7 @@ async function loadTodayPlan(athlete,records,best1rm,targetDayIdx){
       const c=cerca(wi,dayIdx,0)||cerca(wi+1,-1,1);
       if(c&&(!pross||c.off*7+c.d<pross.off*7+pross.d))pross=c;
     }
-    const prossTxt=pross?'Prossima seduta: '+(pross.s.name||'allenamento')+', '+(pross.off?GG[pross.d]+' prossimo':GG[pross.d])+'.':'Nessuna seduta in programma nei prossimi giorni.';
+    const prossTxt=pross?'Prossima seduta: '+(pross.s.name||'allenamento')+', '+(pross.off?GG[pross.d]+' prossimo':GG[pross.d])+'.':myProgs.every(([pid,p])=>{const n=Object.keys(p.weeks||{}).length;return settAttiva(pid,p,n)>=n-1;})?'Il programma si chiude questa settimana: non ci sono altre sedute.':'Hai gia\' fatto le prossime sedute.';
     // giorno senza programma ma con un allenamento registrato (squadra, partita, extra)
     const fattiR=fattiGiornoHtml(dayIdx);
     wrap.innerHTML=(fattiR?fattiR+`<div class="f7-pross">${prossTxt}</div>`:renderNoPlan('Giorno di riposo',prossTxt))+(dayIdx===todayIdx&&!fattiR?daRecuperareHtml(todayIdx):'');
@@ -4326,7 +4326,14 @@ async function loadTodayPlan(athlete,records,best1rm,targetDayIdx){
   const noPlanMsg=dayIdx===todayIdx
     ?'Il tuo preparatore pubblichera\' il piano a breve.'
     :'Nessun allenamento programmato per questo giorno.';
-  wrap.innerHTML=fattiGiornoHtml(dayIdx)||renderNoPlan('Nessun piano',noPlanMsg);
+  // programma appena finito o non ancora iniziato: lo si dice, con quello che e' stato fatto
+  let np=['Nessun piano',noPlanMsg];
+  {const lun=_lunedi(new Date()).getTime();const L=Object.entries(progs).filter(([,p])=>p&&p.assignedTo&&p.assignedTo[aid]&&!p.archived&&_inizioProg(p)).map(([pid,p])=>{const n=Object.keys(p.weeks||{}).length,d=Math.round((lun-_lunedi(_inizioProg(p)).getTime())/6048e5);return {pid,p,n,d};}).filter(x=>x.n);
+    const poi=L.filter(x=>x.d<0).sort((a,b)=>b.d-a.d)[0],fin=L.filter(x=>x.d>=x.n&&x.d<x.n+6).sort((a,b)=>(a.d-a.n)-(b.d-b.n))[0];
+    if(poi)np=['Il programma inizia '+_inizioProg(poi.p).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'}).replace(/ì/g,"i'"),poi.p.name||''];
+    else if(fin){const tot=Object.values(fin.p.weeks||{}).reduce((t,w)=>t+Object.values(w.sessions||{}).filter(s=>s&&!(s.saltata&&s.saltata.c)).length,0),fatte=new Set(ST.logs.filter(l=>l.progId===fin.pid&&l.sessId!=null).map(l=>l.weekIdx+'|'+l.sessId)).size;
+      np=['Programma finito',(fatte?'Hai fatto '+Math.min(fatte,tot)+' sedute su '+tot+'. ':'')+'Il preparatore ti prepara il prossimo.'];}}
+  wrap.innerHTML=fattiGiornoHtml(dayIdx)||renderNoPlan(np[0],np[1]);
   }catch(e){
     console.error('loadTodayPlan error:',e);
     if(wrap)wrap.innerHTML=renderNoPlan('Errore','Impossibile caricare il piano. Riprova.');
@@ -4413,7 +4420,7 @@ window.modificaLog=k=>{
   // seduta libera o registrata a mano: si corregge qui
   MOD={k,rpe:+l.avgRpe||rpeLog(l)||null};
   const ed=l.exerciseData?Object.entries(l.exerciseData).map(([n,a],ei)=>{const A=(Array.isArray(a)?a:Object.values(a||{})).filter(Boolean);
-    return `<div class="md-ex" data-n="${escH(n)}"><b>${escH(n)}</b>${A.map((x,si)=>`<div class="md-set"><span>${si+1}</span><input inputmode="numeric" value="${escH(x.reps??'')}" aria-label="Ripetizioni serie ${si+1}" data-c="reps"><input inputmode="decimal" value="${x.kg!=null?String(x.kg).replace('.',','):''}" aria-label="Kg serie ${si+1}" data-c="kg"><i>kg</i></div>`).join('')}</div>`;}).join(''):'';
+    return `<div class="md-ex" data-n="${escH(n)}"><b>${escH(n)}</b>${A.map((x,si)=>`<div class="md-set" data-r="${+x.rpe||''}"><span>${si+1}</span><input inputmode="numeric" value="${escH(x.reps??'')}" aria-label="Ripetizioni serie ${si+1}" data-c="reps"><input inputmode="decimal" value="${x.kg!=null?String(x.kg).replace('.',','):''}" aria-label="Kg serie ${si+1}" data-c="kg"><i>kg</i></div>`).join('')}</div>`;}).join(''):'';
   svApri(`<div class="md"><div class="md-t">Modifica la seduta</div>
     <label>Nome<input id="md-nome" value="${escH(l.sessName||'')}"></label>
     <label>Minuti<input id="md-min" inputmode="numeric" value="${+l.duration||+l.minuti||''}"></label>
@@ -4428,7 +4435,7 @@ window.mdSalva=async()=>{
   const l=ST.logs.find(x=>x._k===MOD.k);if(!l)return;const num=v=>{const x=parseFloat(String(v||'').replace(',','.'));return isFinite(x)?x:null;};
   const nome=(document.getElementById('md-nome').value||'').trim()||l.sessName||'Seduta',min=num(document.getElementById('md-min').value),nota=(document.getElementById('md-nota').value||'').trim()||null;
   const up={sessName:nome,note:nota};if(min&&min>0&&min<400)up.duration=Math.round(min);if(MOD.rpe)up.avgRpe=MOD.rpe;
-  if(l.exerciseData){const ed={};let tot=0;document.querySelectorAll('.md-ex').forEach(b=>{const A=[...b.querySelectorAll('.md-set')].map(r=>{const [rp,kg]=r.querySelectorAll('input');return {reps:num(rp.value),kg:num(kg.value),rpe:null};}).filter(x=>x.kg!=null||x.reps!=null);if(A.length){ed[b.dataset.n]=A;tot+=A.length;}});up.exerciseData=ed;up.totalSets=tot;}
+  if(l.exerciseData){const ed={};let tot=0;document.querySelectorAll('.md-ex').forEach(b=>{const A=[...b.querySelectorAll('.md-set')].map(r=>{const [rp,kg]=r.querySelectorAll('input');return {reps:num(rp.value),kg:num(kg.value),rpe:r.dataset.r?+r.dataset.r:null};}).filter(x=>x.kg!=null||x.reps!=null);if(A.length){ed[b.dataset.n]=A;tot+=A.length;}});up.exerciseData=ed;up.totalSets=tot;}
   try{await update(ref(db,`session_logs/${aid}/${MOD.k}`),up);
     const g=isoLoc(l.ts),S=ST.sess[g];if(S&&MOD.rpe&&(S.day===l.sessName||!S.day))await update(ref(db,`sessions/${aid}/${g}`),{rpe:MOD.rpe,...(up.duration?{min:up.duration}:{}),day:nome});
     Object.assign(l,up);showToast('Seduta corretta');apriLog(l.ts);}

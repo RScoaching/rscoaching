@@ -591,19 +591,19 @@ var _db = [
   {name:'Trazioni Solo Eccentrica',                cat:'forza', group:'Schiena',                    url:'https://www.youtube.com/watch?v=eGo4IYlbE5g'},
   {name:'Corsa progressiva 60m', cat:'velocita_sprint', group:'Sprint', url:''},
   {name:'Sprint progressivo 40m', cat:'velocita_sprint', group:'Sprint', url:''},
-  {name:'Decelerazione 10m', cat:'velocita_sprint', group:'Change of Direction', url:''},
-  {name:'Cambio di direzione pianificato 45-90 gradi', cat:'velocita_sprint', group:'Change of Direction', url:''},
-  {name:'Cambio di direzione reattivo', cat:'velocita_sprint', group:'Change of Direction', url:''},
+  {name:'Decelerazione 10m', cat:'velocita_sprint', group:'Change of Direction', url:'https://www.youtube.com/watch?v=cYkK7vQ_zMY'},
+  {name:'Cambio di direzione pianificato 45-90 gradi', cat:'velocita_sprint', group:'Change of Direction', url:'https://www.youtube.com/watch?v=H90K7Bh71Dw'},
+  {name:'Cambio di direzione reattivo', cat:'velocita_sprint', group:'Change of Direction', url:'https://www.youtube.com/watch?v=udSlY6VnXNQ'},
   {name:'Sprint ripetuti 30m', cat:'velocita_sprint', group:'Sprint', url:''},
-  {name:'Hop monopodale sul posto', cat:'velocita_sprint', group:'Jumping', url:''},
-  {name:'Band Row', cat:'forza', group:'Horizontal Row', url:''},
-  {name:'Band Lat Pulldown', cat:'forza', group:'Vertical Pull', url:''},
-  {name:'Prone Y T W', cat:'forza', group:'Shoulder RTC', url:''},
-  {name:'Prone Towel Lat Pull', cat:'forza', group:'Vertical Pull', url:''},
-  {name:'Side Lying Hip Abduction', cat:'forza', group:'Abductor', url:''},
-  {name:'Askling Extender', cat:'forza', group:'Hamstring', url:''},
-  {name:'Askling Diver', cat:'forza', group:'Hamstring', url:''},
-  {name:'Salti laterali monopodalici', cat:'forza', group:'Jumping', url:''},
+  {name:'Hop monopodale sul posto', cat:'velocita_sprint', group:'Jumping', url:'https://www.youtube.com/watch?v=Yq75-6SUn7A'},
+  {name:'Band Row', cat:'forza', group:'Horizontal Row', url:'https://www.youtube.com/watch?v=LSkyinhmA8k'},
+  {name:'Band Lat Pulldown', cat:'forza', group:'Vertical Pull', url:'https://www.youtube.com/watch?v=2K6U6ScTdUI'},
+  {name:'Prone Y T W', cat:'forza', group:'Shoulder RTC', url:'https://www.youtube.com/watch?v=QdGTI4Lshg4'},
+  {name:'Prone Towel Lat Pull', cat:'forza', group:'Vertical Pull', url:'https://www.youtube.com/watch?v=GO7aJNPqHKA'},
+  {name:'Side Lying Hip Abduction', cat:'forza', group:'Abductor', url:'https://www.youtube.com/watch?v=g9FtnmsIYgI'},
+  {name:'Askling Extender', cat:'forza', group:'Hamstring', url:'https://www.youtube.com/watch?v=j_1artyxOno'},
+  {name:'Askling Diver', cat:'forza', group:'Hamstring', url:'https://www.youtube.com/watch?v=7i-vnb5kuwc'},
+  {name:'Salti laterali monopodalici', cat:'forza', group:'Jumping', url:'https://www.youtube.com/watch?v=CMkuOg3Krtg'},
   {name:'Australian Pull Up',                      cat:'forza', group:'Schiena',                    url:'https://www.youtube.com/watch?v=KOaCM1HMwU0'},
   {name:'Scrollate Manubri',                       cat:'forza', group:'Schiena',                    url:'https://www.youtube.com/watch?v=_t3lrPI6Ns4'},
   // Bicipiti
@@ -819,6 +819,18 @@ _db.forEach(function(e){
 
 // vecchia grafia con il trattino lungo: i programmi gia' salvati la usano ancora
 window.EX_URL_MAP['pogo \u2013 hands on hips'] = window.EX_URL_MAP['pogo - hands on hips'];
+
+// test e nomi scritti nei programmi guidati che non sono esercizi della libreria: solo il video (27/12/2026)
+[["step down laterale","https://www.youtube.com/watch?v=_r_vsI64pyw"],
+ ["single leg hop test","https://www.youtube.com/watch?v=Gxs5nVnE4Yg"],
+ ["5 alzate dalla sedia","https://www.youtube.com/watch?v=4N4PhZlyYGM"],
+ ["equilibrio su una gamba","https://www.youtube.com/watch?v=7SF7AYh2_Yw"],
+ ["rotazione esterna spalla","https://www.youtube.com/watch?v=4fM554Org3o"],
+ ["rotazioni anca 90-90","https://www.youtube.com/watch?v=m51AZSXMvEA"],
+ ["squeeze test adduttori","https://www.youtube.com/watch?v=WgMdG7Y3-Ps"],
+ ["knee to wall (dorsiflessione caviglia)","https://www.youtube.com/watch?v=kbzYML05Vac"],
+ ["copenhagen corta","https://www.youtube.com/watch?v=bU8aazv5voo"],
+ ["ponte monopodalico","https://www.youtube.com/watch?v=fUOB9VcyvYo"]].forEach(function(x){ if(!window.EX_URL_MAP[x[0]]) window.EX_URL_MAP[x[0]] = x[1]; });
 
 window.getExUrl = function(name){
   return window.EX_URL_MAP[(name||'').toLowerCase().trim()] || null;
