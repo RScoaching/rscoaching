@@ -1558,6 +1558,8 @@ textarea.onb-in{min-height:110px;resize:vertical;line-height:1.5}
 .vd-n{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:start;padding:12px 0;border-top:1px solid rgba(255,214,196,.08)}
 .vd-n button{appearance:none;border:0;background:rgba(255,106,46,.14);color:var(--primary2);font:600 12px var(--ff);padding:6px 9px;border-radius:9px;cursor:pointer;font-variant-numeric:tabular-nums}
 .vd-n p{margin:0;font-size:14px;line-height:1.5;color:var(--ink8)}
+.vd-n button.vd-vo{display:block;min-height:44px;padding:10px 16px;font-size:14px;margin-top:4px}
+.f7-ga p{font-size:14px;line-height:1.5;margin:0 0 6px;color:var(--ink8)}.f7-ga table{width:100%;border-collapse:collapse;font-size:14px}.f7-ga td{padding:7px 8px 7px 0;border-top:1px solid rgba(255,214,196,.08)}.f7-ga td:first-child{width:26px;color:var(--muted)}.f7-ga td:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 .vd-n img{grid-column:2;width:100%;max-width:320px;border-radius:10px;margin-top:6px;cursor:zoom-in}
 .chat-vthumb{position:relative;display:block;width:200px;max-width:100%;aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:#000;margin-bottom:6px;border:0;padding:0;cursor:pointer}
 .chat-vthumb img{width:100%;height:100%;object-fit:cover;opacity:.85}
@@ -2471,7 +2473,7 @@ let _progsP=null,_progsTs=0;
 // Apertura veloce: i programmi dell'atleta restano in memoria sul telefono (rs_progs_<aid>). All'apertura si
 // disegna subito da li', intanto si scarica la versione del database: se e' cambiata, Oggi e Piano si ridisegnano.
 const PROGS_K='rs_progs_'+aid;
-function progsMiei(P){const o={};Object.entries(P||{}).forEach(([k,p])=>{if(p&&p.assignedTo&&p.assignedTo[aid]&&!p.archived)o[k]=p;});return o;}
+function progsMiei(P){const o={};Object.entries(P||{}).forEach(([k,p])=>{if(p&&p.assignedTo&&p.assignedTo[aid]&&!p.archived&&!p.bozza)o[k]=p;});return o;} // bozza: il coach non l'ha ancora consegnato
 function progsRete(){
   _progsTs=Date.now();
   // l'atleta legge solo i propri programmi: l'elenco sta in prog_idx/<atleta> (lo tiene aggiornato il coach)
@@ -3247,7 +3249,7 @@ const vdId=()=>'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)
 let VD=null;
 function vdEsercizi(){const n=new Set();(ST.logs||[]).slice(0,30).forEach(l=>Object.keys(l&&l.exerciseData||{}).forEach(x=>n.add(x)));return [...n].slice(0,40);}
 window.vdApri=()=>{VD={es:'',nota:'',file:null,poster:null};vdDisegna();const el=document.getElementById('vd');el.hidden=false;document.body.style.overflow='hidden';};
-window.vdChiudi=()=>{if(VD&&VD.invio)return;const el=document.getElementById('vd');el.hidden=true;el.innerHTML='';document.body.style.overflow='';if(VD&&VD.url)URL.revokeObjectURL(VD.url);VD=null;};
+window.vdChiudi=()=>{if(VD&&VD.invio)return;if(window.RSVoce)RSVoce.zitto();const el=document.getElementById('vd');el.hidden=true;el.innerHTML='';document.body.style.overflow='';if(VD&&VD.url)URL.revokeObjectURL(VD.url);VD=null;};
 function vdDisegna(){
   const el=document.getElementById('vd');if(!el||!VD)return;
   el.innerHTML=`<div class="onb-top"><button type="button" class="onb-x" onclick="vdChiudi()">Chiudi</button></div>
@@ -3294,7 +3296,7 @@ window.vdVedi=async vid=>{
     <div class="vd-play" id="vd-play"><div class="vd-load">Carico il video...</div></div>
     ${m.nota?`<p>Tua nota: ${escH(m.nota)}</p>`:''}
     ${m.risposta?`<p style="color:var(--ink8)">${escH(m.risposta)}</p>`:''}
-    <div>${C.map(c=>`<div class="vd-n"><button type="button" onclick="vdVai(${+c.t||0})">${RV.tempo(c.t)}</button><p>${escH(c.testo||'')}</p>${c.foto?`<img src="${c.foto}" alt="Fotogramma corretto" onclick="phFoto(this.src)">`:''}</div>`).join('')}</div>
+    <div>${C.map(c=>`<div class="vd-n"><button type="button" onclick="vdVai(${+c.t||0})">${RV.tempo(c.t)}</button><p>${escH(c.testo||'')}${c.voce?`<button type="button" class="vd-vo" data-s="${+c.voce.s||0} s" onclick="vdAscolta(this,'${vid}','${escH(c.voce.k)}',${+c.t||0})">Ascolta ${+c.voce.s||0} s</button>`:''}</p>${c.foto?`<img src="${c.foto}" alt="Fotogramma corretto" onclick="phFoto(this.src)">`:''}</div>`).join('')}</div>
   </div>`;
   try{const s=(await get(ref(db,`video_dati/${aid}/${vid}`))).val()||{};const arr=Object.keys(s).sort((a,b)=>+a-+b).map(k=>s[k]);
     const url=URL.createObjectURL(RV.daPezzi(arr,m.mime));VD.url=url;const box=document.getElementById('vd-play');if(box){box.innerHTML=`<video id="vd-v" src="${url}" controls playsinline loop></video><canvas id="vd-c"></canvas><div class="vd-cap" id="vd-cap"></div>`;
@@ -3320,6 +3322,8 @@ function renderMieiVideo(){
     return `<button type="button" class="mv-c" onclick="vdVedi('${id}')"><span class="mv-i">${v.poster?`<img src="${v.poster}" alt="">`:''}</span><b>${escH(v.esercizio||'Video')}</b><em>${new Date(v.ts).toLocaleDateString('it-IT',{day:'numeric',month:'short'})} &#183; ${(n=>n+(n===1?' nota':' note'))(Object.keys(v.commenti||{}).length)}</em><span class="vd-es ${e[1]}">${e[0]}</span></button>`;}).join('')}</div>`
     :`<div class="empty" style="margin:30px 18px">Nessun video ancora. In chat tocca la videocamera e manda una serie: il preparatore la corregge con note e disegni.</div>`;
 }
+// la voce del preparatore: il video si ferma nel punto di cui parla
+window.vdAscolta=(b,vid,k,t)=>{const v=document.getElementById('vd-v');if(v&&b.getAttribute('aria-pressed')!=='true'){v.pause();v.currentTime=t;}RSVoce.suona(b,vid+k,async()=>(await get(ref(db,`video_dati/${aid}/${vid}_voci/${k}`))).val());};
 window.vdVai=t=>{const v=document.getElementById('vd-v');if(!v)return;v.pause();v.currentTime=t;v.scrollIntoView({block:'center',behavior:'smooth'});};
 
 // ── SCHEDA D'INGRESSO (come l'onboarding di Everfit e TrueCoach)
@@ -4408,6 +4412,7 @@ function sedutaFattaHtml(l,m){
     ${coachRisp(l)}
     ${m.dettaglio&&(l.sostituzioni||[]).length?`<div class="f7-sw">${l.sostituzioni.map(x=>`<span>${escH(x.da)} &#8594; <b>${escH(x.a)}</b></span>`).join('')}</div>`:''}
     ${orolBlocco(l,C)}
+    ${(l.parziali||[]).length&&window.RSGara?`<details class="f7-giri"><summary>Parziali di corsa e stazioni</summary>${RSGara.tabella(l.parziali,'f7-ga')}</details>`:''}
     ${(l.cardio||[]).length?`<div class="f7-cd">${l.cardio.map(c=>`<div><b>${escH(c.macchina||c.name)}</b><span>${[c.min?nfIt(+c.min)+"'":null,c.km?nfIt(+c.km,1)+' km':null,c.fc?'FC '+c.fc:null].filter(Boolean).join(' · ')}</span></div>`).join('')}</div>`:''}
     ${l.corsa&&l.corsa.centrati?`<div class="f7-run">Nel passo in <b>${l.corsa.centrati.ok} tratti su ${l.corsa.centrati.n}</b></div>`:''}
     ${l.gmTraccia&&window.RSTraccia?`<div class="f7-giri"><button type="button" class="f7-trk" onclick="apriTraccia('${String(l.gmTraccia).replace(/'/g,'')}','${escH(String(l.sessName||'Corsa').replace(/'/g,''))}')">Dettagli della corsa</button></div>`:''}

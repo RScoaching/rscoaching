@@ -736,7 +736,7 @@ window.RSOrologio = (function(){
   function coda(aid,progs,Ra,giorni){
     const RR=window.RSRitmi,oggi=new Date();oggi.setHours(0,0,0,0);const fine=oggi.getTime()+(giorni||21)*864e5,items={};
     Object.entries(progs||{}).forEach(([pid,p])=>{
-      if(!p||p.archived||!p.assignedTo||!p.assignedTo[aid])return;
+      if(!p||p.archived||p.bozza||!p.assignedTo||!p.assignedTo[aid])return;
       const gruppo=Object.keys(p.assignedTo).filter(k=>p.assignedTo[k]).length>1,R=gruppo&&RR?RR.conFissi(p,Ra):null;
       Object.entries(p.weeks||{}).sort((a,b)=>(a[1].order||0)-(b[1].order||0)).forEach(([wid,w],wi)=>Object.entries(w&&w.sessions||{}).forEach(([sid,x])=>{
         if(!x||x.saltata||x.type!=='corsa'||x.dayOfWeek==null||!x.corsaFasi||!Object.keys(x.corsaFasi).length)return;
@@ -1781,6 +1781,69 @@ window.RSVideo=(function(){
   function percorsoTxt(s){if(!s)return '';const f=x=>String(x).replace('.',',');const t=x=>f(Math.round(x*10)/10)+' s';
     return 'Percorso del bilanciere: '+(s.escCm!=null?'escursione '+s.escCm+' cm, deviazione orizzontale '+s.devCm+' cm':'escursione '+s.escPct+'% dell\'altezza del video, deviazione '+s.devPct+'%')+', discesa '+t(s.tGiu)+', salita '+t(s.tSu)+(s.vMedia!=null?', velocita\' media in salita '+f(s.vMedia)+' m/s (picco '+f(s.vPicco)+')':'')+'.';}
   return {MAX_SEC,comprimi,inBase64,aPezzi,daPezzi,fotogramma,tempo,spunti,schema,tipoRec,disegna,percorso,percorsoTxt};
+})();
+
+/* NOTE VOCALI sulla correzione di un video (window.RSVoce). Il preparatore parla invece di scrivere:
+   l'audio (circa 3 KB al secondo, massimo 60 secondi) sta in video_dati/{aid}/{vid}_voci/{k}, lontano
+   dai dati che le pagine leggono all'apertura; nella nota resta solo voce:{k,s}. */
+window.RSVoce=(function(){
+  const MAX=60;let R=null,A=null,B=null;const C={};
+  function tipo(){if(!window.MediaRecorder)return null;return ['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>{try{return MediaRecorder.isTypeSupported(t);}catch(e){return false;}})||null;}
+  const puo=()=>!!(tipo()&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+  // avvia: tempo(s) ogni quarto di secondo, fine(clip) quando si ferma da sola o a mano
+  async function avvia(tempo,fine){
+    if(R)return;const mime=tipo(),st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+    const rec=new MediaRecorder(st,{mimeType:mime,audioBitsPerSecond:24000}),P=[],t0=Date.now();
+    const io=R={rec,st,butta:false,iv:setInterval(()=>{const s=(Date.now()-t0)/1000;tempo(s);if(s>=MAX)ferma();},250)};
+    rec.ondataavailable=e=>{if(e.data&&e.data.size)P.push(e.data);};
+    rec.onstop=async()=>{clearInterval(io.iv);st.getTracks().forEach(t=>t.stop());const s=Math.round((Date.now()-t0)/1000);if(R===io)R=null;
+      if(io.butta||!P.length||s<1){fine(null);return;}
+      const blob=new Blob(P,{type:mime.split(';')[0]});fine({mime:blob.type,s,b64:await window.RSVideo.inBase64(blob)});};
+    rec.start(500);
+  }
+  function ferma(butta){if(!R)return;R.butta=!!butta;try{R.rec.stop();}catch(e){}}
+  const url=c=>URL.createObjectURL(window.RSVideo.daPezzi([c.b64],c.mime));
+  function zitto(){if(A){A.pause();A=null;}if(B){B.textContent='Ascolta '+(B.dataset.s||'');B.setAttribute('aria-pressed','false');B=null;}}
+  // un tasto per nota: suona, secondo tocco ferma; leggi() va a prendere l'audio la prima volta
+  async function suona(b,k,leggi){
+    if(B===b){zitto();return;}zitto();B=b;b.textContent='Carico...';
+    try{if(!C[k]){const c=await leggi();if(!c||!c.b64)throw new Error('vuoto');C[k]=url(c);}
+      if(B!==b)return;A=new Audio(C[k]);A.onended=zitto;b.textContent='Ferma';b.setAttribute('aria-pressed','true');await A.play();
+    }catch(e){if(B===b){zitto();b.textContent='Audio non disponibile';}}
+  }
+  return {MAX,puo,avvia,ferma,suona,zitto,attiva:()=>!!R};
+})();
+
+/* GARA A PASSI (window.RSGara): dal testo di una seduta a giri (HYROX e simili: "6 giri: 1 km di corsa...
+   + una stazione", con le stazioni numerate) ricava l'elenco dei passi, uno per ogni corsa e stazione.
+   L'atleta tocca un tasto alla fine di ognuno; i parziali vanno nel registro (parziali:[{n,s,c}]). */
+window.RSGara=(function(){
+  function passi(testo){
+    const t=String(testo||''),L=t.split('\n').map(x=>x.trim()).filter(Boolean);
+    const m=/(\d{1,2})\s*(?:x\s*|giri\b[^:\n]{0,40}:\s*)(\d+(?:[.,]\d+)?)\s*(km|m)\s+di\s+corsa([^\n]*)/i.exec(t);if(!m)return null;
+    const n=+m[1];if(n<2||n>20)return null;
+    const num=L.map(x=>/^\d{1,2}\.\s+(.+)$/.exec(x)).filter(Boolean).map(x=>x[1].trim());
+    const km=(+m[2].replace(',','.'))/(m[3].toLowerCase()==='m'?1000:1),ob=/(\d{1,2}):(\d{2})\s*\/\s*km/.exec(m[4]),corsa='Corsa '+m[2]+' '+m[3].toLowerCase();
+    const resto=(m[4].split('+').slice(1).join('+')||'').trim().replace(/\s*\([^)]*\)/g,'').replace(/,\s*carico leggero$/,'');
+    const S=[];for(let i=0;i<n;i++){S.push({n:corsa,c:km,g:i+1,ob:ob?Math.round((+ob[1]*60+ +ob[2])*km):null});
+      const st=num.length>=2?num[i%num.length]:/^(una|1) stazione/i.test(resto)?'Stazione':resto;if(st)S.push({n:st.charAt(0).toUpperCase()+st.slice(1),g:i+1});}
+    // il recupero scritto fra i giri non deve finire nel tempo del km dopo
+    const r=/Recupero\s+(\d+)(?:-(\d+))?\s*(["'])/i.exec(t);if(r)S.rec=(+(r[2]||r[1]))*(r[3]==="'"?60:1);
+    return S.length>=4&&S.some(x=>!x.c)?S:null;
+  }
+  const t=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x;};
+  function riepilogo(P){
+    const a=(P||[]).filter(x=>x&&x.s>0),C=a.filter(x=>x.c),S=a.filter(x=>!x.c),som=L=>L.reduce((y,x)=>y+x.s,0),km=C.reduce((y,x)=>y+ +x.c,0),v=C.map(x=>x.s/x.c);
+    // quanto si perde correndo: il primo km si fa a gambe fresche, si confrontano la prima e la seconda meta'
+    const h=v.length>>1,me=L=>L.reduce((y,x)=>y+x,0)/L.length;
+    return {tot:som(a),corsa:som(C),staz:som(S),passo:km?som(C)/km:null,calo:v.length>=4?Math.round(me(v.slice(-h))-me(v.slice(0,h))):null};
+  }
+  function frase(r){return r.calo==null?'':r.calo>=5?'Nella seconda meta\' la corsa rallenta di '+r.calo+' secondi al km.':r.calo<=-5?'Nella seconda meta\' la corsa e\' piu\' veloce di '+(-r.calo)+' secondi al km.':'Il passo resta uguale dall\'inizio alla fine.';}
+  function tabella(P,cls){
+    const e=x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;'),r=riepilogo(P);
+    return `<div class="${cls||'ga-t'}"><p><b>${t(r.tot)}</b> in tutto${r.passo?', corsa a '+t(r.passo)+' /km':''}${r.staz?', stazioni '+t(r.staz):''}. ${frase(r)}</p><table><tbody>${P.map((x,i)=>`<tr><td>${i+1}</td><td>${e(x.n)}</td><td>${t(x.s)}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  return {passi,riepilogo,frase,tabella,t};
 })();
 
 /* ANALISI DEL MOVIMENTO (window.RSMov). Il modello MediaPipe Pose trova i punti del corpo su ogni
