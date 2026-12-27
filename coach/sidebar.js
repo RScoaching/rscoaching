@@ -1734,14 +1734,17 @@ window.RSVideo=(function(){
     corsa:['Appoggio sotto il bacino, non davanti','Cadenza piu\' alta, passi piu\' corti','Braccia rilassate, gomiti a 90 gradi','Busto alto, leggermente in avanti','Spalle giu\' e morbide'],
     generale:['Ottima esecuzione','Rallenta la discesa: 2-3 secondi','Controlla il range completo','Carico troppo alto: scala del 10%','Mantieni il core attivo','Riprova e rimanda il video']
   };
-  function spunti(nome){const M=window.RSMuscoli,i=M?M.info(nome||''):{},sc=i&&i.sc||'',n=String(nome||'').toLowerCase();
+  function schema(nome){const M=window.RSMuscoli,i=M?M.info(nome||''):{},sc=i&&i.sc||'',n=String(nome||'').toLowerCase();
     const k=/corsa|run|sprint|andatura/.test(n)?'corsa':/squat|affondo|lunge|split|leg press|step/.test(n)||sc==='squat'||sc==='unilat'?'squat':/stacco|deadlift|rdl|hip thrust|good morning|swing/.test(n)||sc==='hinge'?'hinge':/panca|press|bench|push|dip|military/.test(n)||/spinta/.test(sc)?'spinta':/row|rematore|pull|traz|chin|lat/.test(n)||/tirata/.test(sc)?'tirata':'generale';
+    return k;}
+  function spunti(nome){const k=schema(nome);
     return SPUNTI[k].concat(k==='generale'?[]:SPUNTI.generale.slice(0,3));}
   // disegni sul fotogramma: coordinate da 0 a 1, W e H in pixel della tela
   function disegna(g,W,H,forme,sp){
     const P=p=>[p[0]*W,p[1]*H];g.lineCap='round';g.lineJoin='round';
     const testo=(t,x,y,c)=>{g.font=`700 ${Math.round(sp*5.5)}px Inter,sans-serif`;const w=g.measureText(t).width;g.lineWidth=sp*1.5;g.strokeStyle='rgba(0,0,0,.8)';g.strokeText(t,x-w/2,y);g.fillStyle=c;g.fillText(t,x-w/2,y);};
     (forme||[]).forEach(f=>{if(!f)return;g.strokeStyle=f.c||'#FF6A2E';g.fillStyle=f.c||'#FF6A2E';g.lineWidth=sp;g.setLineDash([]);
+      if(f.k==='scheletro'){window.RSMov&&window.RSMov.disegna(g,W,H,f,sp,testo);return;}
       if(f.k==='linea'||f.k==='freccia'||f.k==='scala'){const [x1,y1]=P(f.a),[x2,y2]=P(f.b);if(f.k==='scala'){g.strokeStyle='#FACC15';g.setLineDash([sp*3,sp*2]);}g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();g.setLineDash([]);
         if(f.k==='freccia'){const an=Math.atan2(y2-y1,x2-x1),L=sp*5;g.beginPath();g.moveTo(x2,y2);g.lineTo(x2-L*Math.cos(an-0.45),y2-L*Math.sin(an-0.45));g.lineTo(x2-L*Math.cos(an+0.45),y2-L*Math.sin(an+0.45));g.closePath();g.fill();}
         if(f.k==='scala')testo((f.cm||45)+' cm',(x1+x2)/2,(y1+y2)/2-sp*3,'#FACC15');}
@@ -1777,7 +1780,144 @@ window.RSVideo=(function(){
   }
   function percorsoTxt(s){if(!s)return '';const f=x=>String(x).replace('.',',');const t=x=>f(Math.round(x*10)/10)+' s';
     return 'Percorso del bilanciere: '+(s.escCm!=null?'escursione '+s.escCm+' cm, deviazione orizzontale '+s.devCm+' cm':'escursione '+s.escPct+'% dell\'altezza del video, deviazione '+s.devPct+'%')+', discesa '+t(s.tGiu)+', salita '+t(s.tSu)+(s.vMedia!=null?', velocita\' media in salita '+f(s.vMedia)+' m/s (picco '+f(s.vPicco)+')':'')+'.';}
-  return {MAX_SEC,comprimi,inBase64,aPezzi,daPezzi,fotogramma,tempo,spunti,tipoRec,disegna,percorso,percorsoTxt};
+  return {MAX_SEC,comprimi,inBase64,aPezzi,daPezzi,fotogramma,tempo,spunti,schema,tipoRec,disegna,percorso,percorsoTxt};
+})();
+
+/* ANALISI DEL MOVIMENTO (window.RSMov). Il modello MediaPipe Pose trova i punti del corpo su ogni
+   fotogramma e gira nel browser: il video non esce dal computer. Conta le ripetizioni e ne misura i
+   tempi (affidabile); gli angoli da una sola camera sbagliano di 10-15 gradi (Yue 2026, Iizuka 2026),
+   i tempi sono stime a circa 0,3 s;
+   quindi servono a confrontare le ripetizioni tra loro e si mostrano come "circa". Se i punti si
+   vedono male non da' numeri. */
+window.RSMov=(function(){
+  const VER='0.10.14',CDN='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@'+VER;
+  const MOD='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
+  // punti tenuti: naso, spalle, gomiti, polsi, anche, ginocchia, caviglie, talloni, punte (sinistra, destra)
+  const IDX=[0,11,12,13,14,15,16,23,24,25,26,27,28,29,30,31,32],SP=1,GO=3,PO=5,AN=7,GI=9,CA=11,TA=13,PU=15;
+  const OSSA=[[SP,GO],[GO,PO],[SP,AN],[AN,GI],[GI,CA],[CA,TA],[TA,PU]];
+  let _lib=null;
+  async function libreria(){
+    if(!_lib)_lib=(async()=>{const V=await import(CDN+'/vision_bundle.mjs');const F=await V.FilesetResolver.forVisionTasks(CDN+'/wasm');
+      const b=await fetch(MOD);if(!b.ok)throw new Error('modello');return {V,F,mod:new Uint8Array(await b.arrayBuffer())};})().catch(e=>{_lib=null;throw e;});
+    return _lib;
+  }
+  async function crea(L){const o=d=>({baseOptions:{modelAssetBuffer:L.mod.slice(),delegate:d},runningMode:'VIDEO',numPoses:1});
+    try{return await L.V.PoseLandmarker.createFromOptions(L.F,o('GPU'));}catch(e){return L.V.PoseLandmarker.createFromOptions(L.F,o('CPU'));}}
+  // legge il video a passi regolari; stop() a true lo interrompe
+  async function punti(url,durata,corsa,avanza,stop){
+    const L=await libreria(),P=await crea(L),v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=url;
+    try{
+      await new Promise((ok,ko)=>{v.onloadeddata=ok;v.onerror=()=>ko(new Error('video'));setTimeout(()=>ko(new Error('video')),15000);});
+      const dur=Math.min(isFinite(v.duration)&&v.duration?v.duration:(durata||20),25),passo=Math.max(corsa?1/20:1/15,dur/260),F=[];
+      for(let t=0.01;t<dur;t+=passo){
+        if(stop&&stop())return null;
+        await new Promise(r=>{let f=0;const k=()=>{if(!f){f=1;r();}};v.onseeked=k;setTimeout(k,1200);v.currentTime=t;});
+        const o=P.detectForVideo(v,Math.round(t*1000)+1),k=o.landmarks&&o.landmarks[0];
+        F.push({t:Math.round(t*1000)/1000,p:k?IDX.map(i=>[k[i].x,k[i].y,k[i].visibility==null?1:k[i].visibility]):null});
+        if(avanza)avanza(Math.min(1,t/dur));
+        if(F.length%4===0)await new Promise(r=>setTimeout(r,0));
+      }
+      return {f:F,w:v.videoWidth,h:v.videoHeight};
+    }finally{try{P.close();}catch(e){}v.removeAttribute('src');v.load();}
+  }
+  const med=a=>{const b=a.filter(x=>x!=null&&isFinite(x)).sort((x,y)=>x-y);return b.length?b[b.length>>1]:null;};
+  const pct=(a,q)=>{const b=a.filter(x=>x!=null).sort((x,y)=>x-y);return b[Math.min(b.length-1,Math.floor(q*b.length))];};
+  // buchi brevi riempiti, mediana e media mobile: un punto saltato non diventa una ripetizione
+  function liscia(a){let b=a.slice(),u=-1;for(let i=0;i<b.length;i++)if(b[i]!=null){if(u>=0&&i-u>1&&i-u<=6)for(let k=u+1;k<i;k++)b[k]=b[u]+(b[i]-b[u])*(k-u)/(i-u);u=i;}
+    const c=b.map((x,i)=>x==null?null:med(b.slice(Math.max(0,i-1),i+2)));return c.map((x,i)=>{if(x==null)return null;const w=c.slice(Math.max(0,i-1),i+2).filter(y=>y!=null);return w.reduce((s,y)=>s+y,0)/w.length;});}
+  function ang(a,b,c){const u=[a[0]-b[0],a[1]-b[1]],w=[c[0]-b[0],c[1]-b[1]],n=Math.hypot(...u)*Math.hypot(...w);return n?Math.acos(Math.max(-1,Math.min(1,(u[0]*w[0]+u[1]*w[1])/n)))*180/Math.PI:null;}
+  const VMIN=0.5;
+  function analizza(D,sch){
+    const {f,w,h}=D,px=(q,i)=>[q.p[i][0]*w,q.p[i][1]*h];
+    const vis=(q,i)=>q.p?q.p[i][2]:0,media=l=>{let s=0;f.forEach(q=>[SP,AN,GI,CA].forEach(k=>s+=vis(q,k+l)));return s;};
+    const l=media(0)>=media(1)?0:1; // lato piu' visibile
+    const A=(q,a,b,c)=>q.p&&vis(q,a+l)>=VMIN&&vis(q,b+l)>=VMIN&&vis(q,c+l)>=VMIN?ang(px(q,a+l),px(q,b+l),px(q,c+l)):null;
+    const S={ginocchio:liscia(f.map(q=>A(q,AN,GI,CA))),anca:liscia(f.map(q=>A(q,SP,AN,GI))),gomito:liscia(f.map(q=>A(q,SP,GO,PO)))};
+    S.busto=liscia(f.map(q=>{if(!q.p||vis(q,SP+l)<VMIN||vis(q,AN+l)<VMIN)return null;const a=px(q,SP+l),b=px(q,AN+l);return Math.atan2(Math.abs(a[0]-b[0]),b[1]-a[1])*180/Math.PI;}));
+    const R=k=>S[k].some(x=>x!=null)?pct(S[k],.95)-pct(S[k],.05):0;
+    let art={squat:'ginocchio',hinge:'anca',spinta:'gomito',tirata:'gomito',corsa:'ginocchio'}[sch];
+    if(!art)art=['ginocchio','anca','gomito'].sort((a,b)=>R(b)-R(a))[0];
+    const q=S[art].filter(x=>x!=null).length/Math.max(1,f.length);
+    // vista: quanto sono larghe le spalle rispetto al busto
+    const lar=med(f.map(x=>{if(!x.p)return null;const a=px(x,SP),b=px(x,SP+1),c=px(x,AN),d=px(x,AN+1);const t=Math.hypot((a[0]+b[0]-c[0]-d[0])/2,(a[1]+b[1]-c[1]-d[1])/2);return t?Math.abs(a[0]-b[0])/t:null;}));
+    const vista=lar==null?'':lar>.6?'fronte':lar>.32?'diagonale':'lato';
+    const out={v:1,schema:sch,art,lato:l,vista,q:Math.round(q*100),rip:[],oss:[]};
+    if(q<.6){out.scarsa=true;return out;}
+    // un taglio o un'inquadratura che cambia: bacino che salta o busto che cambia misura tra due fotogrammi vicini
+    let pr=null;for(const x of f){if(!x.p||vis(x,AN+l)<VMIN||vis(x,SP+l)<VMIN){continue;}
+      const a=px(x,SP+l),b=px(x,AN+l),k={t:x.t,b,d:Math.hypot(a[0]-b[0],a[1]-b[1])};
+      if(pr&&x.t-pr.t<.2){const g=Math.max(pr.d,k.d),mn=Math.max(1,Math.min(pr.d,k.d));if(Math.hypot(b[0]-pr.b[0],b[1]-pr.b[1])>g*.9||(sch!=='hinge'&&g/mn>1.7)){out.taglio=k.t;return out;}}pr=k;}
+    // telefono che si muove o si avvicina piano: nello squat e nello stacco piedi e misura del busto restano quasi fermi
+    if(sch==='squat'||sch==='hinge'){const bu=[],cx=[];f.forEach(x=>{if(!x.p)return;if(vis(x,AN+l)>=VMIN&&vis(x,SP+l)>=VMIN){const a=px(x,SP+l),b=px(x,AN+l);bu.push(Math.hypot(a[0]-b[0],a[1]-b[1]));}if(vis(x,CA+l)>=VMIN)cx.push(px(x,CA+l)[0]);});
+      if(cx.length>5&&bu.length>5&&(pct(cx,.95)-pct(cx,.05)>med(bu)*1.1||(sch==='squat'&&pct(bu,.95)/Math.max(1,pct(bu,.05))>1.8))){out.mosso=true;return out;}}
+    // nelle tirate lo sforzo piega il gomito: il segnale si rovescia, cosi' "su" e' sempre lo sforzo
+    const inv=sch==='tirata',s=S[art].map(x=>x==null?null:inv?180-x:x),lo=pct(s,.04),hi=pct(s,.96),rg=hi-lo;
+    if(rg<(art==='gomito'?30:22)){out.fermo=true;return out;}
+    const basso=lo+rg*.35,alto=lo+rg*.7;let st=null,i0=0,iAlto=-1;
+    const n=s.length;
+    for(let i=0;i<n;i++){const x=s[i];if(x==null)continue;
+      if(x<=basso&&st!=='B'){st='B';i0=i;}
+      else if(x>=alto){if(st==='B'){
+          let m=i0;for(let k=i0;k<=i;k++)if(s[k]!=null&&s[k]<s[m])m=k;
+          const vm=s[m]+rg*.05;let c0=i;while(c0>m&&!(s[c0]!=null&&s[c0]<=vm))c0--;
+          let e1=m;while(e1>0&&s[e1-1]!=null&&s[e1-1]<=vm)e1--;
+          let c1=i;while(c1<n-1&&s[c1+1]!=null&&s[c1]<hi-rg*.05&&s[c1+1]>=s[c1]-.3)c1++;
+          let e0=null;if(iAlto>=0){e0=e1;while(e0>iAlto&&s[e0-1]!=null&&s[e0]<hi-rg*.05&&s[e0-1]>=s[e0]-.3)e0--;}
+          out.rip.push({e0,e1,m,c0,c1});iAlto=c1;}
+        else if(iAlto<0||x>=hi-rg*.1)iAlto=i;
+        st='A';}
+    }
+    const T=i=>f[i].t,d1=x=>Math.round(x*10)/10;
+    if(sch==='corsa'){
+      const L=out.rip;if(L.length>=3){const dt=T(L[L.length-1].m)-T(L[0].m);out.cad=Math.round((L.length-1)*2/dt*60);}
+      out.busto=Math.round(med(S.busto)||0);out.falcate=L.length;out.rip=[];return out;}
+    // si misura tra il 5 e il 95% del movimento: partenza e arrivo, lenti, valgono circa un quarto del tempo
+    const QT=.75;
+    out.rip=out.rip.map(k=>{const x={t:T(k.m),su:d1((T(k.c1)-T(k.c0))/QT),ang:Math.round(S[art][inv?k.c1:k.m]),t1:T(k.c1)};
+      if(k.e0!=null){x.giu=d1((T(k.e1)-T(k.e0))/QT);x.t0=T(k.e0);}else x.t0=T(k.c0);
+      const pa=d1(T(k.c0)-T(k.e1)-((T(k.c1)-T(k.c0))+(T(k.e1)-T(k.e0==null?k.e1:k.e0)))*(1/QT-1)/2);if(pa>=.3&&k.e0!=null)x.fermo=pa;
+      const b=S.busto.slice(k.e0==null?k.m:k.e0,k.c1+1).filter(y=>y!=null);if(b.length&&vista!=='fronte'&&(sch==='squat'||sch==='hinge'))x.busto=Math.round(Math.max(...b));
+      if(sch==='squat'){const z=f[k.m];
+        if(z.p&&vista!=='fronte'){const a=px(z,AN+l),g=px(z,GI+l),c=Math.hypot(a[0]-g[0],a[1]-g[1]);if(c)x.prof=Math.round((a[1]-g[1])/c*100)/100;}
+        // le anche partono prima delle spalle: il busto si inclina nel primo terzo della risalita
+        const fine=k.c0+Math.max(1,Math.round((k.c1-k.c0)*.4)),b0=S.busto[k.c0],bb=S.busto.slice(k.c0,fine+1).filter(y=>y!=null);if(vista!=='fronte'&&b0!=null&&bb.length)x.anche=Math.round(Math.max(...bb)-b0);
+        if(vista==='fronte'){let mi=null;for(let i=k.e1;i<=k.c1;i++){const y=f[i];if(!y.p||[GI,GI+1,CA,CA+1].some(j=>vis(y,j)<VMIN))continue;const r=Math.abs(px(y,GI)[0]-px(y,GI+1)[0])/Math.max(1,Math.abs(px(y,CA)[0]-px(y,CA+1)[0]));if(mi==null||r<mi)mi=r;}if(mi!=null)x.gin=Math.round(mi*100)/100;}}
+      return x;});
+    out.oss=osserva(out);return out;
+  }
+  const N=x=>String(x).replace('.',',');
+  function osserva(o){
+    const R=o.rip,O=[],n=R.length;if(!n)return O;const u=R[n-1];
+    if(n>=3){const p=Math.min(R[0].su,R[1].su);if(p>=.4&&u.su>=p*1.3)O.push({t:u.t,x:`L'ultima salita dura ${N(u.su)} s, la migliore delle prime ${N(p)} s: la serie si avvicina al limite`});
+      const best=Math.min(...R.slice(0,-1).map(x=>x.ang));if(o.schema!=='tirata'&&u.ang-best>=15)O.push({t:u.t,x:`L'ultima ripetizione e' piu' corta: circa ${u.ang-best} gradi in meno della migliore`});
+      if(u.busto!=null&&R[0].busto!=null&&u.busto-R[0].busto>=12)O.push({t:u.t,x:`Il busto si inclina di piu' col passare delle ripetizioni: circa ${u.busto-R[0].busto} gradi tra la prima e l'ultima`});}
+    const pr=R.filter(x=>x.prof!=null);
+    if(pr.length){const su=pr.filter(x=>x.prof<-.15);if(su.length)O.push({t:su[0].t,x:su.length===pr.length?'In fondo l\'anca resta sopra il ginocchio in tutte le ripetizioni':`L'anca resta sopra il ginocchio in ${su.length} ripetizioni su ${pr.length}`});}
+    const an=R.filter(x=>x.anche>=10);if(an.length)O.push({t:an[0].t,x:`Le anche salgono prima delle spalle in ${an.length} ${an.length===1?'ripetizione':'ripetizioni'} su ${n}`});
+    const gi=R.filter(x=>x.gin!=null&&x.gin<.8);if(gi.length)O.push({t:gi[0].t,x:`Le ginocchia si avvicinano piu' delle caviglie in ${gi.length} ${gi.length===1?'ripetizione':'ripetizioni'} su ${n}`});
+    const ra=R.filter(x=>x.giu!=null&&x.giu<.7);if(ra.length>=2&&ra.length>=n/2)O.push({t:ra[0].t,x:`Discesa veloce: ${N(med(ra.map(x=>x.giu)))} s`});
+    return O.slice(0,4);
+  }
+  // traccia salvata col video: per ogni fotogramma tempo e 17 punti, due caratteri a numero
+  const C2=x=>{const k=Math.max(0,Math.min(1295,Math.round(x)));return (k<36?'0':'')+k.toString(36);};
+  function scrivi(D){return D.f.map(q=>C2(q.t*50)+(q.p?q.p.map(a=>a[2]<.35?'zzzz':C2(a[0]*1290)+C2(a[1]*1290)).join(''):'')).join(',');}
+  function rileggi(t){return String(t||'').split(',').filter(Boolean).map(r=>{const N2=i=>parseInt(r.slice(i,i+2),36);const p=[];if(r.length>=2+IDX.length*4)for(let k=0;k<IDX.length;k++){const i=2+k*4;p.push(r.slice(i,i+4)==='zzzz'?[-1,-1]:[N2(i)/1290,N2(i+2)/1290]);}return {t:N2(0)/50,p:p.length?p:null};});}
+  // punti a un certo istante, tra un fotogramma letto e il successivo
+  function alTempo(L,t){if(!L||!L.length)return null;let i=0,j=L.length-1;while(i<j){const m=(i+j+1)>>1;if(L[m].t<=t)i=m;else j=m-1;}
+    const a=L[i],b=L[i+1];if(!a.p||t-a.t>.4)return null;if(!b||!b.p)return a.p.map(q=>q.slice(0,2));const k=Math.max(0,Math.min(1,(t-a.t)/(b.t-a.t||1)));
+    return a.p.map((q,n)=>q[0]<0||b.p[n][0]<0?[-1,-1]:[q[0]+(b.p[n][0]-q[0])*k,q[1]+(b.p[n][1]-q[1])*k]);}
+  function forma(L,t,an){const p=alTempo(L,t);return p?{k:'scheletro',p:p.map(q=>[Math.round(q[0]*1e4)/1e4,Math.round(q[1]*1e4)/1e4]),l:an&&an.lato||0,art:an&&an.art||'ginocchio'}:null;}
+  function disegna(g,W,H,f,sp,testo){
+    const p=f.p||[],P=i=>p[i]&&p[i][0]>=0?[p[i][0]*W,p[i][1]*H]:null;
+    const linea=(a,b,c,w)=>{const x=P(a),y=P(b);if(!x||!y)return;g.beginPath();g.moveTo(x[0],x[1]);g.lineTo(y[0],y[1]);g.lineWidth=w+sp*.8;g.strokeStyle='rgba(0,0,0,.45)';g.stroke();g.lineWidth=w;g.strokeStyle=c;g.stroke();};
+    const l=f.l||0,o=1-l;
+    OSSA.forEach(([a,b])=>linea(a+o,b+o,'rgba(255,255,255,.55)',sp*.6));linea(SP,SP+1,'rgba(255,255,255,.55)',sp*.6);linea(AN,AN+1,'rgba(255,255,255,.55)',sp*.6);
+    OSSA.forEach(([a,b])=>linea(a+l,b+l,'#FF6A2E',sp));
+    [SP,GO,PO,AN,GI,CA].forEach(k=>{const q=P(k+l);if(q){g.beginPath();g.arc(q[0],q[1],sp*1.2,0,Math.PI*2);g.fillStyle='#fff';g.fill();}});
+    const V={ginocchio:[AN,GI,CA],anca:[SP,AN,GI],gomito:[SP,GO,PO]}[f.art];if(!V)return;const a=P(V[0]+l),b=P(V[1]+l),c=P(V[2]+l);
+    if(a&&b&&c){const d=Math.round(ang(a,b,c)),m=[(a[0]+c[0])/2-b[0],(a[1]+c[1])/2-b[1]],n=Math.hypot(...m)||1;testo(d+'°',b[0]-m[0]/n*sp*9,b[1]-m[1]/n*sp*9+sp*2,'#fff');}
+  }
+  return {punti,analizza,scrivi,rileggi,forma,disegna};
 })();
 
 /* Logo RS Coaching (provvisorio, dato dall'utente il 12/10): la sigla RS su fondo trasparente,
