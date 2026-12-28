@@ -1826,7 +1826,8 @@ window.RSGara=(function(){
     const km=(+m[2].replace(',','.'))/(m[3].toLowerCase()==='m'?1000:1),ob=/(\d{1,2}):(\d{2})\s*\/\s*km/.exec(m[4]),corsa='Corsa '+m[2]+' '+m[3].toLowerCase();
     const resto=(m[4].split('+').slice(1).join('+')||'').trim().replace(/\s*\([^)]*\)/g,'').replace(/,\s*carico leggero$/,'');
     const S=[];for(let i=0;i<n;i++){S.push({n:corsa,c:km,g:i+1,ob:ob?Math.round((+ob[1]*60+ +ob[2])*km):null});
-      const st=num.length>=2?num[i%num.length]:/^(una|1) stazione/i.test(resto)?'Stazione':resto;if(st)S.push({n:st.charAt(0).toUpperCase()+st.slice(1),g:i+1});}
+      const st=num.length>=2?[num[i%num.length]]:/^(una|1) stazione/i.test(resto)?['Stazione']:resto.split(/\s\+\s/);
+      st.filter(Boolean).forEach(x=>S.push({n:x.charAt(0).toUpperCase()+x.slice(1),g:i+1}));}
     // il recupero scritto fra i giri non deve finire nel tempo del km dopo
     const r=/Recupero\s+(\d+)(?:-(\d+))?\s*(["'])/i.exec(t);if(r)S.rec=(+(r[2]||r[1]))*(r[3]==="'"?60:1);
     return S.length>=4&&S.some(x=>!x.c)?S:null;
@@ -1843,7 +1844,78 @@ window.RSGara=(function(){
     const e=x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;'),r=riepilogo(P);
     return `<div class="${cls||'ga-t'}"><p><b>${t(r.tot)}</b> in tutto${r.passo?', corsa a '+t(r.passo)+' /km':''}${r.staz?', stazioni '+t(r.staz):''}. ${frase(r)}</p><table><tbody>${P.map((x,i)=>`<tr><td>${i+1}</td><td>${e(x.n)}</td><td>${t(x.s)}</td></tr>`).join('')}</tbody></table></div>`;
   }
-  return {passi,riepilogo,frase,tabella,t};
+  /* LE STAZIONI: come si fanno, a che ritmo e cosa guarda il giudice. Una guida sola per il
+     builder, l'app e la seduta. re riconosce la stazione dal testo, v e' il nome nella libreria video */
+  const STAZ=[
+    {k:'ski',re:/ski/i,n:'SkiErg',v:'',dose:['1000 m','500 m'],come:['Braccia lunghe in alto, poi tira con tronco e anche, non solo con le braccia','Mani fino alle cosce, risali respirando'],ritmo:'Colpi lunghi e regolari: e\' la prima stazione, chi parte forte la paga nei km dopo',regola:'',alt:'Vogatore, stessa distanza'},
+    {k:'push',re:/sled ?push|spinta (della )?slitta/i,n:'Sled push',v:'Sled Push',dose:['50 m','25 m'],come:['Busto basso, schiena ferma, braccia sempre nella stessa posizione','Passi corti e continui, spingi con tutto il piede'],ritmo:'Meglio due o tre pause brevi che una lunga: ripartire da fermi costa',regola:'Si fa in tratti da 12,5 m. Il peso scritto comprende la slitta',alt:'Spinta del disco a terra, o affondi camminati con carico'},
+    {k:'pull',re:/sled ?pull|tirata (della )?slitta/i,n:'Sled pull',v:'Sled Pull',dose:['50 m','25 m'],come:['Anche indietro, braccia lunghe: tirano gambe e schiena','Cammina indietro mentre tiri, poi recupera la corda'],ritmo:'Tirate lunghe e uguali, il respiro segue la tirata',regola:'Si resta nel proprio riquadro. Il peso scritto comprende la slitta',alt:'Rematore al cavo basso, 30-40 ripetizioni'},
+    {k:'burpee',re:/burpee/i,n:'Burpee broad jump',v:'',dose:['80 m','40 m'],come:['Mani vicino alle punte dei piedi, petto a terra','Rialzati e salta in avanti a piedi pari, atterra morbido'],ritmo:'Salti medi e tutti uguali: un ritmo che tieni fino in fondo',regola:'Petto a terra ogni volta, stacco e arrivo a piedi pari',alt:'Burpee sul posto con un salto in lungo ogni due'},
+    {k:'row',re:/vogatore|\brow/i,n:'Vogatore',v:'Vogatore',dose:['1000 m','500 m'],come:['Spingono le gambe, poi apre il busto, poi tirano le braccia','Al ritorno il contrario, senza fretta'],ritmo:'Passo costante: qui si rimette a posto il respiro',regola:'',alt:'SkiErg, stessa distanza'},
+    {k:'farmer',re:/farmer/i,n:'Farmer carry',v:'Farmer Carry',dose:['200 m','100 m'],come:['Spalle basse, busto alto, presa piena','Passi corti e veloci, lo sguardo avanti'],ritmo:'Meglio senza appoggiare; se serve, una pausa sola',regola:'I pesi si possono appoggiare: si riparte da li\'',alt:'Manubri dello stesso peso'},
+    {k:'sand',re:/affondi|sandbag|lunge/i,n:'Affondi con sandbag',v:'',dose:['100 m','50 m'],come:['Sacco alto sulle spalle, busto dritto','Passo lungo quanto basta, il ginocchio dietro scende piano'],ritmo:'Un passo dopo l\'altro senza fermarsi: le pause col sacco addosso stancano lo stesso',regola:'Il ginocchio tocca terra a ogni passo e il sacco non si appoggia',alt:'Affondi camminati con bilanciere o manubri'},
+    {k:'wall',re:/wall ?ball/i,n:'Wall ball',v:'',dose:['100 ripetizioni','40 ripetizioni'],come:['Palla al petto, scendi con le anche sotto il ginocchio','Spingono le gambe, le braccia accompagnano; riprendi la palla gia\' scendendo'],ritmo:'Serie decise prima: per 100 ripetizioni 5 da 20, pause di pochi respiri',regola:'Bersaglio a 3 m uomini, 2,70 m donne. Squat alto o bersaglio mancato: non vale',alt:'Thruster leggero con manubri'}];
+  // le note generate prima portavano lo studio fra parentesi: chi si allena legge solo cosa fare
+  const senzaFonti=x=>String(x==null?'':x).replace(/ ?\((?:[A-Z][A-Za-z-]+(?: e [A-Z][a-z]+| et al\.?)?,? (?:19|20)\d\d|LEAP|PAASS|Delaware-Oslo)\)/g,'');
+  const guida=x=>STAZ.find(s=>s.re.test(String(x||'')))||null;
+  // da "Sled push 50 m con 102 kg" o "15 wall ball" a nome, dose e peso
+  function stazione(x){
+    let s=String(x||'').trim();const g=guida(s),kg=/\s*(?:con|@)\s*((?:\d+\s*x\s*)?\d+(?:[.,]\d+)?\s*kg)\s*$/i.exec(s);if(kg)s=s.slice(0,kg.index);
+    const d=/(\d+(?:[.,]\d+)?)\s*(km|m|ripetizioni|rip|metri|cal)?(?=\s|$)/i.exec(s);
+    let dose='';if(d){dose=d[1]+' '+(d[2]?d[2].toLowerCase().replace(/^rip$/,'ripetizioni').replace('metri','m'):'ripetizioni');}
+    const nome=g?g.n:(d?(s.slice(0,d.index)+s.slice(d.index+d[0].length)).replace(/^\s*di\s+/,'').trim():s);
+    return {nome:nome.charAt(0).toUpperCase()+nome.slice(1),dose,peso:kg?kg[1]:'',g};
+  }
+  // il testo come parti separate: riscaldamento, corsa, stazioni, recupero, defaticamento, note
+  function modello(testo){
+    const t0=String(testo||''),L=t0.split('\n').map(x=>x.trim()).filter(Boolean);
+    const re=/(\d{1,2})\s*(x\s*|giri\b([^:\n]{0,40}):\s*)(\d+(?:[.,]\d+)?)\s*(km|m)\s+di\s+corsa([^\n]*)/i,m=re.exec(t0);
+    if(!m||+m[1]<2||+m[1]>20)return null;
+    const M={giri:+m[1],come:(m[3]||'').trim(),corsa:m[4]+' '+m[5].toLowerCase(),passo:'',tutte:false,staz:[],risc:'',fine:'',rec:'',note:[]};
+    const pa=/(\d{1,2}:\d{2})\s*\/\s*km/.exec(m[6]);if(pa)M.passo=pa[1];else{const w=m[6].split(/\+|,/)[0].trim();if(w)M.passoTxt=w;}
+    L.forEach(x=>{const n=/^\d{1,2}\.\s+(.+)$/.exec(x);
+      if(n)M.staz.push(stazione(n[1]));
+      else if(re.test(x))return;
+      else if(/^riscaldamento/i.test(x))M.risc=x.replace(/^riscaldamento:?\s*/i,'');
+      else if(/^defaticamento/i.test(x))M.fine=x.replace(/^defaticamento:?\s*/i,'');
+      else if(/^recupero/i.test(x)&&!M.rec){const q=/^recupero\s+([^.]*)\.?\s*(.*)$/i.exec(x);M.rec=q[1].trim();if(q[2])M.note.push(q[2]);}
+      else M.note.push(x);});
+    if(M.staz.length<2){const resto=(m[6].split('+').slice(1).join('+')||'').trim();M.staz=/^(una|1) stazione/i.test(resto)?[]:resto.split(/\s\+\s/).filter(Boolean).map(stazione);M.tutte=true;}
+    return M.staz.length?M:null;
+  }
+  // il contrario: dalle parti al testo che leggono timer, PDF e orologio
+  function testo(M){
+    const s=x=>/ripetizioni/.test(x.dose)&&M.tutte?parseInt(x.dose,10)+' '+x.nome.toLowerCase():x.nome+' '+x.dose+(x.peso?' con '+x.peso:'');
+    const c=M.giri+' giri'+(M.come?' '+M.come:'')+': '+M.corsa+' di corsa'+(M.passo?' a '+M.passo+' /km':M.passoTxt?' '+M.passoTxt:'');
+    return [M.risc?'Riscaldamento '+M.risc:'',M.tutte?c+' + '+M.staz.map(s).join(' + '):c+' + una stazione'].concat(M.tutte?[]:M.staz.map((x,i)=>(i+1)+'. '+s(x)),[M.rec?'Recupero '+M.rec:''],M.note,[M.fine?'Defaticamento '+M.fine:'']).filter(Boolean).join('\n');
+  }
+  const E=x=>String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  function stile(){if(document.getElementById('gs-css'))return;const c=document.createElement('style');c.id='gs-css';c.textContent=`
+.gs{font-size:14px;line-height:1.45;color:inherit;white-space:normal}
+.gs p{margin:0}.gs-p{display:grid;grid-template-columns:104px 1fr;gap:10px;padding:10px 0;color:var(--text,#CFC4BD)}.gs-p b{font-weight:600;color:var(--white,#F5F0EC)}
+.gs-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;padding:14px 0 8px;border-top:1px solid var(--border,rgba(255,255,255,.1))}.gs-h b{font-size:17px;font-weight:650;color:var(--white,#F5F0EC)}.gs-h span{color:var(--text,#CFC4BD)}
+.gs ol{list-style:none;margin:0;padding:0}.gs-r{border-top:1px solid var(--border,rgba(255,255,255,.1))}
+.gs-r summary,.gs-c{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:48px;padding:7px 0;cursor:pointer;list-style:none}.gs-c{cursor:default;min-height:36px}
+.gs-r summary::-webkit-details-marker{display:none}.gs-r summary:focus-visible{outline:2px solid var(--primary,#FF6A2E);outline-offset:2px;border-radius:6px}
+.gs-n{font-weight:600;color:var(--text,#CFC4BD);font-variant-numeric:tabular-nums}.gs-t b{display:block;font-weight:600;color:var(--white,#F5F0EC)}.gs-t em{font-style:normal;font-size:13px;color:var(--text,#CFC4BD)}
+.gs-d{text-align:right;font-variant-numeric:tabular-nums;color:var(--white,#F5F0EC);font-weight:600;white-space:nowrap}.gs-d i{display:block;font-style:normal;font-weight:400;font-size:13px;color:var(--text,#CFC4BD)}
+.gs-g{padding:2px 0 14px 32px;color:var(--text,#CFC4BD)}.gs-g ul{margin:0 0 8px;padding:0 0 0 16px}.gs-g li{margin:0 0 3px}.gs-g p{margin:0 0 5px}.gs-g b{font-weight:600;color:var(--white,#F5F0EC)}
+.gs-v{display:inline-flex;align-items:center;min-height:44px;color:var(--primary2,#FF8A57);font-weight:600;text-decoration:underline;text-underline-offset:3px;background:none;border:0;padding:0;font-size:14px;cursor:pointer}
+.gs-note{padding:10px 0;border-top:1px solid var(--border,rgba(255,255,255,.1));color:var(--text,#CFC4BD)}`;document.head.appendChild(c);}
+  function comeSiFa(x,o){const g=x.g;if(!g)return '';o=o||{};
+    return `<div class="gs-g"${o.id?` id="${o.id}"`:''}><ul>${g.come.map(y=>`<li>${E(y)}</li>`).join('')}</ul><p><b>Ritmo.</b> ${E(g.ritmo)}.</p>${g.regola?`<p><b>In gara.</b> ${E(g.regola)}.</p>`:''}<p><b>Se manca.</b> ${E(g.alt)}.</p>${o.video&&g.v?o.video(g.v):''}</div>`;}
+  function schema(t,o){
+    const M=modello(t);if(!M)return '';o=o||{};stile();
+    const fila=(x,i)=>`<li class="gs-r"><details${o.aperte?' open':''}><summary><span class="gs-n">${i+1}</span><span class="gs-t"><b>${E(x.nome)}</b><em>${x.g?'come si fa':''}</em></span><span class="gs-d">${E(x.dose)}${x.peso?`<i>${E(x.peso)}</i>`:''}</span></summary>${comeSiFa(x,o)}</details></li>`;
+    const note=M.note.filter(x=>!/^Se manca/i.test(x));
+    return `<div class="gs">${M.risc?`<div class="gs-p"><b>Riscaldamento</b><span>${E(M.risc)}</span></div>`:''}
+      <div class="gs-h"><b>${M.giri} giri</b><span>${E([M.come,'corsa '+M.corsa+(M.passo?' a '+M.passo+' /km':M.passoTxt?' '+M.passoTxt:''),M.tutte?'poi tutte queste stazioni':'poi una stazione, in quest\'ordine'].filter(Boolean).join(', '))}</span></div>
+      <ol>${M.staz.map(fila).join('')}</ol>
+      ${M.rec?`<div class="gs-p gs-r"><b>Recupero</b><span>${E(M.rec)}</span></div>`:''}${note.length?`<p class="gs-note">${note.map(E).join('<br>')}</p>`:''}${M.fine?`<div class="gs-p gs-r"><b>Defaticamento</b><span>${E(M.fine)}</span></div>`:''}</div>`;
+  }
+  // in poche righe, per le caselle del calendario: "nome  dose"
+  function righe(t){const M=modello(t);if(!M)return null;return [M.giri+' giri, corsa  '+M.corsa+(M.passo?' a '+M.passo:'')].concat(M.staz.map(x=>x.nome+'  '+[x.dose.replace('ripetizioni','rip'),x.peso].filter(Boolean).join(', ')));}
+  return {passi,riepilogo,frase,tabella,t,STAZ,guida,stazione,modello,testo,schema,righe,comeSiFa,stile,senzaFonti};
 })();
 
 /* ANALISI DEL MOVIMENTO (window.RSMov). Il modello MediaPipe Pose trova i punti del corpo su ogni

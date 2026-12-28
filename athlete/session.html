@@ -1226,7 +1226,8 @@ html body .ex-nav .ex-dot{width:30px!important;height:30px!important;min-width:3
 .co7 summary::-webkit-details-marker{display:none}
 .co7-v{appearance:none;border:0;min-height:44px;padding:10px 16px;border-radius:10px;background:rgba(16,185,129,.18);color:#6EE7B7;font:600 14px var(--ff);cursor:pointer;margin:0 0 6px}
 /* gara a passi */
-#ga-w{padding-top:18px}.ga-in{font:400 15px/1.5 var(--ff);color:var(--text);margin:0 0 16px}
+#ga-w{padding-top:18px}.ga-c{list-style:none;margin:14px 0 4px;padding:0;text-align:left;font-size:16px;line-height:1.45;color:var(--white)}.ga-c li{padding:6px 0;border-top:1px solid var(--border)}
+.ga-in{font:400 15px/1.5 var(--ff);color:var(--text);margin:0 0 16px}
 .ga-k{font:500 14px var(--ff);color:var(--text)}.ga-n{font:600 22px/1.25 var(--ff);color:var(--white);margin-top:2px;text-wrap:balance}
 .ga-tm{font:600 clamp(68px,23vw,104px)/1 var(--ff);letter-spacing:-.03em;color:var(--white);font-variant-numeric:tabular-nums;margin:14px 0 10px}
 .ga-s{display:flex;flex-wrap:wrap;gap:4px 18px;font:400 14px/1.5 var(--ff);color:var(--text);margin-bottom:16px}.ga-s b{font-weight:600;color:var(--white);font-variant-numeric:tabular-nums}
@@ -1900,7 +1901,7 @@ function normW(e){
 function buildFromSession(s){
   exs=[];
   if(s.type==='conditioning'){
-    exs=[{_type:'cond',name:s.name||s.condType||'Conditioning',condType:s.condType,duration:s.duration,condContent:s.condContent}];
+    exs=[{_type:'cond',name:s.name||s.condType||'Condizionamento',condType:s.condType,duration:s.duration,condContent:s.condContent}];
     return;
   }
   // la prevenzione e' la scheda a parte (tasto Prevenzione nell'app): qui solo l'allenamento
@@ -2757,9 +2758,14 @@ function renderCampo(ex,ei){
 
 function gaPrima(P){const f=P.map(x=>x.n).join('|');return (GA_LOG.find(l=>l.parziali.map(x=>x.n).join('|')===f)||GA_LOG.find(l=>l.parziali.length===P.length&&l.parziali[0].n===P[0].n)||{}).parziali||null;}
 const gaParz=()=>{const P=window.RSGara&&RSGara.passi((exs.find(e=>e._type==='cond')||{}).condContent);return GA&&P?GA.p.slice(0,P.length).map((x,i)=>Object.assign({n:P[i].n,s:Math.max(1,Math.round(x.f/1000)-Math.round(x.i/1000))},P[i].c?{c:P[i].c}:{})):[];};
+// come si fa la stazione di adesso, e cosa aspettarsi da quella dopo
+const gaVideo=n=>{const u=typeof getExUrl==='function'?getExUrl(n):null;return u?`<a class="gs-v" href="${u}" target="_blank" rel="noopener" data-n="${escH(n)}" onclick="return apriVideo(this.href,this.dataset.n)">Guarda il video</a>`:'';};
+function gaCome(x){const g=!x.c&&RSGara.guida&&RSGara.guida(x.n);if(!g)return '';RSGara.stile();
+  return `<ul class="ga-c">${g.come.map(y=>`<li>${escH(y)}</li>`).join('')}</ul><details class="ga-tx"><summary>Ritmo, regole e alternative</summary>${RSGara.comeSiFa({g},{video:gaVideo})}</details>`;}
 function gaHtml(ex){
   const P=RSGara.passi(ex.condContent),t=RSGara.t,L=P.length;
-  const testo=`<details class="ga-tx"${GA?'':' open'}><summary>La seduta scritta</summary><div class="cond-content">${escH(ex.condContent)}</div></details>`;
+  const sch=RSGara.schema?RSGara.schema(ex.condContent,{video:gaVideo}):'';
+  const testo=GA?`<details class="ga-tx"><summary>Tutta la seduta</summary>${sch||`<div class="cond-content">${escH(ex.condContent)}</div>`}</details>`:sch||`<div class="cond-content">${escH(ex.condContent)}</div>`;
   if(!GA&&MODLOG&&MODLOG.parziali)return RSGara.tabella(MODLOG.parziali,'ga-t');
   if(!GA)return `<p class="ga-in">Fai il riscaldamento, poi parti. Alla fine di ogni corsa e di ogni stazione tocca il tasto: i parziali si salvano da soli.</p>
     <button type="button" class="ga-b" onclick="gaVai()">Parti: ${escH(P[0].n)}</button>${testo}
@@ -2772,6 +2778,7 @@ function gaHtml(ex){
     <div class="ga-tm" id="ga-t" role="timer">0:00</div>
     <div class="ga-s"><span>Totale <b id="ga-tot">0:00</b></span>${!rec&&x.ob?`<span>Obiettivo <b>${t(x.ob)}</b></span>`:''}${!rec&&old&&old[k]?`<span>L'altra volta <b>${t(old[k].s)}</b></span>`:''}</div>
     <button type="button" class="ga-b" onclick="gaVai()">${rec?'Parti: '+escH(x.n):k+1<L?'Fatto':'Fatto, e\' l\'ultimo'}</button>
+    ${gaCome(x)}
     ${!rec&&k+1<L?`<p class="ga-poi">Poi ${P.rec&&P[k+1].g!==x.g?'recupero '+t(P.rec)+', ':''}${escH(P[k+1].n)}</p>`:''}
     ${fatti.length?`<ol class="ga-o">${fatti.map((y,i)=>{const d=old&&old[i]?y.s-old[i].s:null;return `<li><span>${escH(y.n)}</span><b>${t(y.s)}</b><i>${d==null?'':d===0?'uguale':(d>0?'+':'-')+Math.abs(d)+' s'}</i></li>`;}).reverse().join('')}</ol>`:''}
     <button type="button" class="ga-l" onclick="gaIndietro()">${k||rec?'Annulla l\'ultimo tocco':'Annulla la partenza'}</button>${testo}`;
@@ -2810,7 +2817,7 @@ function renderCond(ex,ei){
   return `<div class="ex-card">
     <div class="ex-card-head">
       ${ei!=null?`<div class="ex-num-badge">${ei+1} di ${exs.length}</div>`:''}
-      <span class="cond-badge">${ct||'Conditioning'}</span>
+      <span class="cond-badge">${ct||'Condizionamento'}</span>
       ${ex.duration?`<div style="font-size:13px;color:var(--muted);margin-top:4px;">${ex.duration}</div>`:''}
     </div>
     <div class="cond-wrap">
@@ -3286,7 +3293,7 @@ function tmFine(fermato){
   if(!setData[ei][s].done)window.toggleDone(ei,s);else renderCard(ei);
 }
 // note lunghe chiuse in una riga: si aprono con un tocco
-function cueHtml(c){c=String(c||'').trim();if(!c)return '';if(c.length<=70)return `<div class="cue-chip">${c}</div>`;
+function cueHtml(c){c=String(c||'').trim();if(window.RSGara&&RSGara.senzaFonti)c=RSGara.senzaFonti(c).trim();if(!c)return '';if(c.length<=70)return `<div class="cue-chip">${c}</div>`;
   return `<button type="button" class="cue7" onclick="this.classList.toggle('aperta')" aria-label="Apri la nota"><span>${c}</span><em>Nota</em></button>`;}
 // serie di attivazione in piu': una serie leggera prima di quelle di lavoro
 window.addWarm=function(ei){

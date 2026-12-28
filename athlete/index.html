@@ -2033,6 +2033,7 @@ html body .ps7.oggi{background:var(--primary);color:#1A0B05}
 .chat-prog{align-self:flex-start;margin-top:8px}
 .sv-x{width:44px!important;height:44px!important;top:6px!important;right:10px!important}
 .sv-body{padding-top:20px}.sv-body .sess-mini-preview.ex7{padding-left:16px;padding-right:16px}
+.tappa-r{padding:14px 16px;margin-top:12px;border:1px solid var(--border);border-radius:14px;color:var(--text)}.tappa-r b{display:block;font-weight:600;font-size:15px;color:var(--white)}.tappa-r span{font-size:14px;line-height:1.45}
 </style>
 </head>
 <body>
@@ -2565,7 +2566,7 @@ function prGiorno0(iso){
 
 const DAYS=['Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato','Domenica'];
 const SESS_COLORS={forza:'var(--purple)',sprint:'var(--red)',plyo:'var(--amber)',rec:'var(--green)',priming:'var(--text)',squadra:'var(--blue)',riposo:'var(--muted)',pesi:'var(--purple)',campo:'var(--green)',conditioning:'var(--orange)',match:'var(--red)',test:'var(--amber)',z2:'var(--green)',lungo:'var(--blue)',tempo:'var(--amber)',interval:'var(--red)'};
-const SESS_LABELS={forza:'Forza neurale',sprint:'Sprint',plyo:'Pliometria',rec:'Recupero attivo',priming:'Priming G-1',squadra:'Allenamento Squadra',riposo:'Riposo',pesi:'Pesi',campo:'Campo',conditioning:'Conditioning',match:'Partita',test:'Test atletico',z2:'Corsa Z2 Easy',lungo:'Long Run',tempo:'Tempo / Soglia',interval:'Interval Training'};
+const SESS_LABELS={forza:'Forza neurale',sprint:'Sprint',plyo:'Pliometria',rec:'Recupero attivo',priming:'Priming G-1',squadra:'Allenamento Squadra',riposo:'Riposo',pesi:'Pesi',campo:'Campo',conditioning:'Condizionamento',match:'Partita',test:'Test atletico',z2:'Corsa Z2 Easy',lungo:'Long Run',tempo:'Tempo / Soglia',interval:'Interval Training'};
 // icone dei tipi di seduta, dal set comune di coach/sidebar.js
 const _ri=n=>window.rsIcon?window.rsIcon(n):'';
 const TICONS={forza:_ri('pesi'),sprint:_ri('sprint'),plyo:_ri('sprint'),rec:_ri('recupero'),priming:_ri('sprint'),squadra:_ri('sport'),riposo:_ri('recupero'),pesi:_ri('pesi'),campo:_ri('sport'),conditioning:_ri('conditioning'),match:_ri('sport'),test:_ri('test'),z2:_ri('corsa'),lungo:_ri('corsa'),tempo:_ri('corsa'),interval:_ri('corsa'),corsa:_ri('corsa'),recupero:_ri('recupero')};
@@ -4301,11 +4302,11 @@ async function loadTodayPlan(athlete,records,best1rm,targetDayIdx){
       if(!_firstPT)_firstPT=s.type||null;
       const exs=Object.values(s.exercises||{}).sort((a,b)=>(a.order||0)-(b.order||0));
       let extra='';
-      if(s.type==='conditioning')extra=`${s.condType||''}${s.duration?' · '+s.duration:''}\n${s.condContent||''}`;
+      extra=condExtra(s);
       progCards.push(sessionCard(s.type||'pesi',s.name||'Sessione',s.notes,exs,extra,progId,wi,sid,`${prog.name} · Sett. ${wi+1}${etSett(wkData.label)}`,s.corsaFasi));
     }
   }
-  if(progCards.length){wrap.innerHTML=progCards.join('');if(dayIdx===todayIdx){window._whSessType=_firstPT;updateWHMetaRow();updateWeekDotToday();}return;}
+  if(progCards.length){wrap.innerHTML=progCards.join('')+tappaHtml(myProgs);if(dayIdx===todayIdx){window._whSessType=_firstPT;updateWHMetaRow();updateWeekDotToday();}return;}
   // con un programma assegnato, un giorno senza sedute e' riposo: si dice qual e' la prossima
   if(myProgs.length){
     const GG=['lunedi\'','martedi\'','mercoledi\'','giovedi\'','venerdi\'','sabato','domenica'];
@@ -4321,7 +4322,7 @@ async function loadTodayPlan(athlete,records,best1rm,targetDayIdx){
     const prossTxt=pross?'Prossima seduta: '+(pross.s.name||'allenamento')+', '+(pross.off?GG[pross.d]+' prossimo':GG[pross.d])+'.':myProgs.every(([pid,p])=>{const n=Object.keys(p.weeks||{}).length;return settAttiva(pid,p,n)>=n-1;})?'Il programma si chiude questa settimana: non ci sono altre sedute.':'Hai gia\' fatto le prossime sedute.';
     // giorno senza programma ma con un allenamento registrato (squadra, partita, extra)
     const fattiR=fattiGiornoHtml(dayIdx);
-    wrap.innerHTML=(fattiR?fattiR+`<div class="f7-pross">${prossTxt}</div>`:renderNoPlan('Giorno di riposo',prossTxt))+(dayIdx===todayIdx&&!fattiR?daRecuperareHtml(todayIdx):'');
+    wrap.innerHTML=(fattiR?fattiR+`<div class="f7-pross">${prossTxt}</div>`:renderNoPlan('Giorno di riposo',prossTxt))+(dayIdx===todayIdx&&!fattiR?daRecuperareHtml(todayIdx):'')+tappaHtml(myProgs);
     return;
   }
 
@@ -4470,11 +4471,28 @@ window.eliminaLog=async k=>{
   catch(e){console.error(e);showToast('Non eliminata: controlla la connessione');}
 };
 // anteprima di una seduta del Piano: si legge senza avviarla; la forza parte solo con il suo tasto
+/* il condizionamento nella scheda: con le stazioni una riga ciascuna e "come si fa"; se no il testo */
+function condExtra(s){
+  if(s.type!=='conditioning')return '';
+  const e=x=>String(x||'').replace(/&/g,'&amp;').replace(/</g,'&lt;'),G=window.RSGara,m=G&&G.schema&&G.schema(s.condContent,{video:n=>{const u=typeof getExUrl==='function'?getExUrl(n):null;return u?`<a class="gs-v" href="${u}" target="_blank" rel="noopener">Guarda il video</a>`:'';}});
+  if(m)return (s.duration?`<div style="font-size:14px;color:var(--text)">Circa ${e(String(s.duration).replace(/ ?min$/,' minuti'))}</div>`:'')+m;
+  return e([s.condType==='Testo libero'?'':s.condType,s.duration].filter(Boolean).join(' · ')+'\n'+(s.condContent||'')).trim();
+}
+// la prossima tappa verso la gara: la prima volta che il lungo arriva a 5, 10, 15, 21 km
+function tappaHtml(progs){
+  const O=window.RSOrologio,oggi=new Date();oggi.setHours(0,0,0,0);let t=null,g=null,fatte=[];
+  for(const [pid,p] of progs||[]){Object.entries(p.weeks||{}).sort((a,b)=>(a[1].order||0)-(b[1].order||0)).forEach(([,w],wi)=>Object.entries(w.sessions||{}).forEach(([sid,s])=>{
+    if(!s||!s.tappa)return;if(ST.logs.some(l=>l.progId===pid&&+l.weekIdx===wi&&String(l.sessId)===String(sid))){fatte.push(+s.tappa);return;}
+    const d=O&&s.dayOfWeek!=null?O.giorno(p,wi,s.dayOfWeek):null;if(!d||d<oggi)return;if(!g||d<g){g=d;t=+s.tappa;}}));}
+  if(!t)return '';
+  const n=Math.round((g-oggi)/864e5),q=n===0?'oggi':n===1?'domani':n<14?`fra ${n} giorni`:`fra ${Math.round(n/7)} settimane`;
+  return `<div class="tappa-r"><b>Prossima tappa: i primi ${t} km</b><span>${q}, ${GG_LUNGHI[(g.getDay()+6)%7].toLowerCase()} ${g.getDate()}/${g.getMonth()+1}${fatte.length?`. Gia' fatte: ${fatte.sort((a,b)=>a-b).join(', ')} km`:''}</span></div>`;
+}
 window.apriSeduta=(pid,wi,sid)=>{
   const p=(ST.progs||{})[pid],s=orolSess(pid,wi,sid);if(!p||!s||!window._sessionCard)return;
   const W=Object.entries(p.weeks||{}).sort((a,b)=>(a[1].order||0)-(b[1].order||0)),wk=W[+wi]?W[+wi][1]:{};
   const exs=Object.values(s.exercises||{}).sort((a,b)=>(a.order||0)-(b.order||0));
-  const extra=s.type==='conditioning'?`${s.condType||''}${s.duration?' · '+s.duration:''}\n${s.condContent||''}`:'';
+  const extra=condExtra(s);
   svApri(window._sessionCard(s.type||'pesi',s.name||'Sessione',s.notes,exs,extra,pid,+wi,sid,`${p.name} · Sett. ${+wi+1}${etSett(wk.label)}`,s.corsaFasi));
   // seduta di un giorno che deve ancora venire: si guarda e si scarica sull'orologio, non si registra ne' si avvia
   const O=window.RSOrologio,dg=O&&s.dayOfWeek!=null?O.giorno(p,+wi,s.dayOfWeek):null,oggi=new Date();oggi.setHours(0,0,0,0);
@@ -4666,7 +4684,7 @@ function renderPrograms(progData){
     +'<button type="button" class="onb-n" style="flex:0 0 auto;padding:0 16px;min-height:44px;border:0;border-radius:12px;font:600 14px var(--ff,Inter,sans-serif);cursor:pointer" onclick="bnSwitch(\'chat\',[...document.querySelectorAll(\'.bn-item\')].find(b=>/Chat/.test(b.textContent)))">Scrivi al preparatore</button>'
     +'<button type="button" class="onb-b" style="flex:0 0 auto;padding:0 16px;min-height:44px;border:0;border-radius:12px;font:600 14px var(--ff,Inter,sans-serif);cursor:pointer" onclick="bnSwitch(\'checkin\',[...document.querySelectorAll(\'.bn-item\')].find(b=>/Check-in/.test(b.textContent)))">Fai il check-in</button>'
     +'</div></div>';return;}
-  const SPORT_LABELS={calcio:'Calcio',hybrid:'Corsa e forza',forza:'Forza',corsa:'Corsa',conditioning:'Conditioning'};
+  const SPORT_LABELS={calcio:'Calcio',hybrid:'Corsa e forza',forza:'Forza',corsa:'Corsa',conditioning:'Condizionamento'};
   const SPORT_CLS={calcio:'pst-calcio',hybrid:'pst-hybrid',forza:'pst-forza',corsa:'pst-calcio',conditioning:'pst-hybrid'};
 
   // in corso tutti i programmi non archiviati e non ancora finiti (forza e corsa insieme, per esempio);
