@@ -2978,7 +2978,7 @@ window.RSAdatta=(function(){
     while(g++<6){const fx=corsa({corsaFasi:F.filter(rp)}).km,li=corsa({corsaFasi:F.filter(f=>!rp(f))}).km,k=(km-fx)/(li||1);
       const q=F.find(f=>rp(f)&&parseInt(f.reps,10)>1);
       if(k<0.5&&q){q.reps=String(parseInt(q.reps,10)-1);continue;}
-      F.forEach(f=>{if(rp(f))return;const d=distKm(f.dist),m=minDi(f.dist);if(d)f.dist=vir(Math.max(1,Math.floor(d*Math.max(0.3,k)*2)/2))+' km';else if(m)f.dist=Math.max(8,Math.round(m*Math.max(0.3,k)))+'\'';});break;}
+      F.forEach(f=>{if(rp(f))return;const d=distKm(f.dist),m=minDi(f.dist);if(d)f.dist=vir(Math.max(1,Math.floor(d*Math.max(0.3,k)*2)/2))+' km';else if(m)f.dist=Math.max(Math.min(m,8),Math.round(m*Math.max(0.3,k)))+'\'';});break;}
     s.corsaFasi=F;const b=corsa(s).km;s.notes=String(s.notes||'').replace(/Circa [\d.,]+ km\.?/,'Circa '+vir(b)+' km.');
     return a!==b?segna(s,t+': '+vir(b)+' km invece di '+vir(a)):s;}
   function facile(s,k){
@@ -3018,9 +3018,11 @@ window.RSAdatta=(function(){
   // il lungo dopo un buco: mai oltre il 10% del piu' lungo degli ultimi 30 giorni
   function guardiaLungo(Q){
     const mx=(k,W)=>{let m=0;for(let j=Math.max(0,k-4);j<k;j++)(W===Q.S0?stato(Q,j,W):pesano(Q,j,W)).forEach(x=>{if(x.i.corsa&&x.i.r!=='gara')m=Math.max(m,x.i.km);});return m;};
-    const out=[];for(let k=Q.wi;k<Q.W.length;k++){if(['taper','gara'].includes(fase(Q.W[k][1])))break;
-      stato(Q,k).forEach(x=>{if(x.i.r!=='lungo'||x.fatta||x.via||(k===Q.wi&&x.d<Q.oggi))return;const s0=(Q.S0[k][1].sessions||{})[x.sid];if(!s0)return;
-        const v=mx(k,Q.W),r0=info(s0).km/(mx(k,Q.S0)||1),tetto=v*Math.max(1.1,Math.min(r0,1.35));
+    const out=[];for(let k=Q.wi;k<Q.W.length;k++){if(fase(Q.W[k][1])==='gara')break;
+      // chi parte da zero non ha un "lungo": si guarda la corsa piu' lunga della settimana
+      const piuL=(Q.I||{}).livello==='zero'?Math.max(0,...stato(Q,k).filter(x=>x.i.corsa&&x.i.r!=='gara').map(x=>x.i.km)):0;
+      stato(Q,k).forEach(x=>{if((x.i.r!=='lungo'&&!(piuL&&x.i.corsa&&x.i.km>=piuL-0.3&&x.i.r!=='gara'))||x.fatta||x.via||(k===Q.wi&&x.d<Q.oggi))return;const s0=(Q.S0[k][1].sessions||{})[x.sid];if(!s0)return;
+        const v=mx(k,Q.W),r0=info(s0).km/(mx(k,Q.S0)||1),tetto=v*Math.max(1.1,Math.min(r0,1.2));
         if(v&&x.i.km>tetto+0.6){lungoA(x.s,tetto,'crescita graduale');out.push(k);}});}
     return out;}
   // rientro dopo n giorni fermi, dal giorno assoluto `da`
@@ -3063,7 +3065,7 @@ window.RSAdatta=(function(){
 
   // un lungo saltato o accorciato: i prossimi crescono da li'
   function lungoToccato(Q){return Q.W.some((_,k)=>{if(k<Q.wi)return false;const a=stato(Q,k,Q.S0);return stato(Q,k).some(x=>{if(x.i.r!=='lungo'&&!x.via)return false;const o=a.find(y=>y.sid===x.sid);return o&&o.i.r==='lungo'&&(x.via||x.i.km<o.i.km-0.4);})||a.some(y=>y.i.r==='lungo'&&!stato(Q,k).some(x=>x.sid===y.sid&&x.i.corsa));});}
-  function opzione(Q,o){if(lungoToccato(Q))guardiaLungo(Q);const D=diff(Q);const sw=[...new Set(D.cambi.map(c=>c.k).concat([Q.wi]))].sort((a,b)=>a-b);
+  function opzione(Q,o){if(lungoToccato(Q)||/^(malato|vacanza|stop)/.test(o.id||''))guardiaLungo(Q);const D=diff(Q);const sw=[...new Set(D.cambi.map(c=>c.k).concat([Q.wi]))].sort((a,b)=>a-b);
     return Object.assign({up:D.up,cambi:D.cambi,sett:sw,prima:sw.map(k=>vista(Q,k,Q.S0)),dopo:sw.map(k=>vista(Q,k,Q.W)),perche:[],perso:''},o);}
   const vista=(Q,k,W)=>({k,label:(W[k]||[])[1]?W[k][1].label||'Settimana '+(k+1):'',s:stato(Q,k,W).map(x=>({sid:x.sid,d:x.d,n:x.s.name,t:x.s.type||'pesi',r:x.i.r,duro:x.i.duro,min:x.i.min,km:x.i.km,via:x.via,fatta:x.fatta,passata:!x.fatta&&!x.via&&(k<Q.wi||(k===Q.wi&&x.d<Q.oggi))}))});
 
