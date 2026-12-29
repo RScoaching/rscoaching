@@ -3470,6 +3470,8 @@ dialog.rsad[open]{display:flex;flex-direction:column}dialog.rsad::backdrop{backg
       // la Consegna del builder non deve riproporre queste modifiche come ancora da avvisare
       const c=S.p.consegna;if(c&&c.f){const q=R.applica(S.p,o.up),f=cl(c.f);Object.keys(o.up).forEach(k=>{const x=k.split('/');if(x[2]==='sessions'&&x[3]){f[x[1]]=f[x[1]]||{};const s=q.weeks[x[1]]&&q.weeks[x[1]].sessions[x[3]];if(s)f[x[1]][x[3]]=R.firma(s);else delete f[x[1]][x[3]];}});tutto[pre+'consegna']={ts,m,f};prima[pre+'consegna']=cl(c);}}
     if(S.richiesta)tutto['chat/'+S.richiesta.aid+'/messages/'+S.richiesta.k+'/adattaOk']=Date.now();
+    // annullando, la richiesta dell'atleta torna aperta
+    if(S.richiesta)prima['chat/'+S.richiesta.aid+'/messages/'+S.richiesta.k+'/adattaOk']=null;
     try{await S.salva(tutto);}catch(e){console.error('adatta',e);D.querySelectorAll('.rsad-f button').forEach(b=>{b.disabled=false;});D.querySelector('.rsad-f span').textContent='Non salvato: controlla la rete e riprova.';return;}
     D.close();if(S.dopo)S.dopo(prima);
     document.querySelectorAll('.rsad-u').forEach(x=>x.remove());

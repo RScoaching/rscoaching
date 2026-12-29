@@ -199,6 +199,7 @@ body::before{
 .sess-action{padding:10px 16px 13px;display:flex;gap:8px;}
 .nr-b{display:block;width:100%;min-height:44px;margin-top:6px;border:0;background:transparent;color:#C9BDB4;font:600 14px var(--ff);text-decoration:underline;text-underline-offset:4px;text-decoration-color:rgba(255,214,196,.3);cursor:pointer}.nr-b:active{transform:scale(.97)}
 .nr-ok{margin:10px 0 2px;text-align:center;font-size:14px;color:#C9BDB4}
+.nr-ok span{display:block;margin-top:4px;line-height:1.45}.nr-ok.si{color:var(--primary2,#FF8A57);font-weight:600}
 .nr-s{padding:6px 14px 10px}.nr-s h3{margin:0 44px 4px 0;font:700 20px/1.2 var(--ff);color:#F4F1EC}.nr-s p{margin:0 0 14px;font-size:14px;line-height:1.5;color:#C9BDB4}.nr-s h4{margin:16px 0 8px;font:600 15px var(--ff);color:#F4F1EC}
 .nr-s button{display:block;width:100%;min-height:50px;margin-bottom:8px;padding:8px 16px;text-align:left;border-radius:12px;border:1px solid rgba(255,214,196,.14);background:rgba(255,214,196,.05);color:#F4F1EC;font:600 15px var(--ff);cursor:pointer}.nr-s button:active{transform:scale(.98)}
 .nr-g{display:flex;flex-wrap:wrap;gap:8px}.nr-g button{width:auto;flex:1 1 30%;margin:0;text-align:center}
@@ -2770,6 +2771,7 @@ if(!aid){
       window._chatRiapri=()=>{get(ref(db,`chat/${aid}/messages`)).then(x=>{const t=Object.entries(x.val()||{}).map(([k,v])=>({...v,_key:k})),o=Date.now();window._chatMsgs=t.filter(m=>!m.inviaDopo||m.inviaDopo<=o).sort((a,b)=>a.ts-b.ts);const u=window._chatMsgs.filter(m=>m.from==='coach'&&!m.read).length,bd=document.getElementById('chat-badge');if(bd){bd.textContent=u>9?'9+':String(u);bd.style.display=u?'flex':'none';}if(document.getElementById('page-chat')?.style.display!=='none')renderChat();});};
       const unread=window._chatMsgs.filter(m=>m.from==='coach'&&!m.read).length;
       try{renderCoachCard();}catch(e){}
+      try{nrGuarda();}catch(e){}
       const badge=document.getElementById('chat-badge');
       if(badge){
         if(unread>0){badge.textContent=unread>9?'9+':String(unread);badge.style.display='flex';}
@@ -4163,7 +4165,7 @@ async function loadTodayPlan(athlete,records,best1rm,targetDayIdx){
       const k=h.indexOf('<div class="sess-action">');h=k>=0?h.slice(0,k)+b+h.slice(k):h.replace(/<\/div>\s*$/,b+'</div>');}
     // la seduta di questa settimana non ancora fatta: si avvisa il preparatore in due tocchi
     if(sx&&!sx.saltata&&type!=='match'&&!/class="sess-card fatta7"/.test(h)&&+weekIdx===settAttiva(progId,ST.progs[progId],Object.keys(ST.progs[progId].weeks||{}).length)){
-      const ho=nrGia(progId,weekIdx,sessId);h=h.replace(/<\/div>\s*$/,(ho?'<p class="nr-ok">Avviso mandato al preparatore</p>':`<button type="button" class="nr-b" onclick="nrApri('${progId}',${+weekIdx},'${sessId}')">Non riesco a farla</button>`)+'</div>');}
+      const nr=nrHtml(progId,weekIdx,sessId);h=h.replace(/<\/div>\s*$/,()=>nr+'</div>');}
     return h;
   }
   function sessionCard0(type,title,note,exercises,extra,progId,weekIdx,sessId,progName,corsaFasi){
@@ -4334,7 +4336,7 @@ async function loadTodayPlan(athlete,records,best1rm,targetDayIdx){
     const prossTxt=pross?'Prossima seduta: '+(pross.s.name||'allenamento')+', '+(pross.off?GG[pross.d]+' prossimo':GG[pross.d])+'.':myProgs.every(([pid,p])=>{const n=Object.keys(p.weeks||{}).length;return settAttiva(pid,p,n)>=n-1;})?'Il programma si chiude questa settimana: non ci sono altre sedute.':'Hai gia\' fatto le prossime sedute.';
     // giorno senza programma ma con un allenamento registrato (squadra, partita, extra)
     const fattiR=fattiGiornoHtml(dayIdx);
-    wrap.innerHTML=(fattiR?fattiR+`<div class="f7-pross">${prossTxt}</div>`:renderNoPlan('Giorno di riposo',prossTxt))+(dayIdx===todayIdx&&!fattiR?daRecuperareHtml(todayIdx):'')+tappaHtml(myProgs);
+    wrap.innerHTML=(fattiR?fattiR+`<div class="f7-pross">${prossTxt}</div>`:renderNoPlan('Giorno di riposo',(()=>{const r=dayIdx===todayIdx?nrUltimo(x=>new Date(x.ts).toDateString()===new Date().toDateString()):null;return r&&r.st==='adattata'?'Il preparatore ha sistemato la settimana dopo il tuo avviso. ':'';})()+prossTxt))+(dayIdx===todayIdx&&!fattiR?daRecuperareHtml(todayIdx):'')+tappaHtml(myProgs);
     return;
   }
 
@@ -4595,6 +4597,21 @@ window.phFoto=src=>{const o=document.createElement('div');o.className='ph-zoom';
    (campo adatta) e al preparatore si apre la proposta gia' pronta. */
 function nrK(p,w,s){return 'rs_nr_'+aid+'_'+p+'_'+w+'_'+s;}
 function nrGia(p,w,s){try{return Date.now()-(+localStorage.getItem(nrK(p,w,s))||0)<6*864e5;}catch(e){return false;}}
+// l'ultimo avviso su una seduta e la risposta: attesa, adattata, letta (il preparatore lascia com'e')
+function nrUltimo(f){const M=window._chatMsgs;if(!M)return null;const m=M.filter(x=>x.from!=='coach'&&x.adatta&&Date.now()-x.ts<6*864e5&&f(x)).pop();return m?{m,a:m.adatta,st:m.adattaNo?'letta':m.adattaOk?'adattata':'attesa'}:null;}
+function nrStato(p,w,s){const r=nrUltimo(x=>x.adatta.pid===p&&+x.adatta.wi===+w&&String(x.adatta.sid)===String(s));return r||(!window._chatMsgs&&nrGia(p,w,s)?{a:{},st:'attesa'}:null);}
+// cosa fare mentre si aspetta la risposta: solo indicazioni prudenti
+function nrIntanto(a){switch(a.tipo){
+  case 'dolore':return +a.liv>=3?'Intanto non allenarti su quella zona. Se e\' gonfia, non regge il peso o il dolore aumenta, senti un medico.':'Se ti alleni prima della risposta, togli quello che fa male.';
+  case 'malato':return a.febbre?'Con la febbre niente allenamento: riposa. Se peggiori o hai sintomi al petto, senti un medico.':'Intanto riposa: oggi niente allenamento.';
+  case 'tempo':return 'Se devi partire subito, inizia dai primi esercizi: sono i piu\' importanti.';
+  case 'stanco':return 'Non serve forzare: puoi aspettare la risposta.';}return '';}
+function nrHtml(p,w,s){const r=nrStato(p,w,s),b=`<button type="button" class="nr-b" onclick="nrApri('${p}',${+w},'${s}')">Non riesco a farla</button>`;
+  if(!r)return b;if(r.st==='attesa'){const i=nrIntanto(r.a);return `<p class="nr-ok">Avviso mandato al preparatore${i?`<span>${i}</span>`:''}</p>`;}
+  return `<p class="nr-ok ${r.st==='adattata'?'si':''}">${r.st==='adattata'?'Adattata dal preparatore dopo il tuo avviso':'Il preparatore ha letto l\'avviso: la seduta resta com\'e\''}${r.st==='letta'&&(r.a.tipo==='dolore'||r.a.tipo==='malato')?`<span>${nrIntanto(r.a)}</span>`:''}</p>`+b;}
+// quando arriva la risposta la carta di oggi si aggiorna da sola
+let _nrFirma=null;
+function nrGuarda(){const f=JSON.stringify((window._chatMsgs||[]).filter(m=>m.adatta).map(m=>[m._key,!!m.adattaOk,!!m.adattaNo]));if(f===_nrFirma)return;const prima=_nrFirma;_nrFirma=f;if(prima!==null||f!=='[]')progsRidisegna();}
 let _nr=null;
 window.nrApri=(pid,wi,sid)=>{
   const W=Object.entries(((ST.progs||{})[pid]||{}).weeks||{}).sort((a,b)=>(a[1].order||0)-(b[1].order||0)),s=W[wi]&&(W[wi][1].sessions||{})[sid];if(!s)return;
@@ -4604,15 +4621,16 @@ window.nrApri=(pid,wi,sid)=>{
     <button type="button" onclick="nrPasso('tempo')">Ho poco tempo</button>
     <button type="button" onclick="nrPasso('stanco')">Ho molta stanchezza</button>
     <button type="button" onclick="nrPasso('dolore')">Ho un dolore</button>
-    <button type="button" onclick="nrManda('malato')">Ho l'influenza o la febbre</button><div id="nr-2" aria-live="polite"></div></div>`);};
+    <button type="button" onclick="nrPasso('malato')">Ho l'influenza o sto male</button><div id="nr-2" aria-live="polite"></div></div>`);};
 window.nrPasso=t=>{const e=document.getElementById('nr-2'),b=(l,a)=>`<button type="button" onclick="${a}">${l}</button>`;if(!e||!_nr)return;
   if(t==='tempo')e.innerHTML='<h4>Quanto tempo hai?</h4><div class="nr-g">'+[20,30,45].map(m=>b(m+' minuti',`nrManda('tempo',{min:${m}})`)).join('')+'</div>';
   if(t==='stanco')e.innerHTML='<h4>Da quanto?</h4><div class="nr-g">'+b('Solo oggi',"nrManda('stanco',{liv:1})")+b('Da qualche giorno',"nrManda('stanco',{liv:2})")+'</div>';
+  if(t==='malato')e.innerHTML='<h4>Hai la febbre?</h4><div class="nr-g">'+b('No',"nrManda('malato',{febbre:false})")+b('Si\'',"nrManda('malato',{febbre:true})")+'</div>';
   if(t==='dolore')e.innerHTML='<h4>Dove?</h4><div class="nr-g">'+Object.entries((window.RSAdatta||{}).ZONE||{}).map(([k,z])=>b(escH(z.n),`nrZona('${k}')`)).join('')+'</div>';
   e.scrollIntoView({block:'nearest'});};
 window.nrZona=k=>{const e=document.getElementById('nr-2');if(!e)return;e.innerHTML='<h4>Quanto fa male, da 0 a 10?</h4><div class="nr-g">'+[['Fino a 3',1],['4 o 5',2],['Oltre 5, o zoppico',3]].map(([l,v])=>`<button type="button" onclick="nrManda('dolore',{zona:'${k}',liv:${v}})">${l}</button>`).join('')+'</div>';};
 window.nrManda=async(tipo,x)=>{const n=_nr;if(!n||n.via)return;n.via=1;x=x||{};const z=x.zona&&window.RSAdatta?window.RSAdatta.ZONE[x.zona].n.toLowerCase():'';
-  const text={salta:`Non riesco a fare ${n.nome}: oggi non posso allenarmi.`,tempo:`Per ${n.nome} ho solo ${x.min} minuti.`,stanco:x.liv===2?`Ho molta stanchezza da qualche giorno, non me la sento di fare ${n.nome}.`:`Oggi ho molta stanchezza, non me la sento di fare ${n.nome}.`,dolore:`Ho un dolore (${z}, ${x.liv===1?'fino a 3 su 10':x.liv===2?'4 o 5 su 10':'oltre 5 su 10'}) e devo fare ${n.nome}.`,malato:`Ho l'influenza o la febbre, non riesco a fare ${n.nome}.`}[tipo];
+  const text={salta:`Non riesco a fare ${n.nome}: oggi non posso allenarmi.`,tempo:`Per ${n.nome} ho solo ${x.min} minuti.`,stanco:x.liv===2?`Ho molta stanchezza da qualche giorno, non me la sento di fare ${n.nome}.`:`Oggi ho molta stanchezza, non me la sento di fare ${n.nome}.`,dolore:`Ho un dolore (${z}, ${x.liv===1?'fino a 3 su 10':x.liv===2?'4 o 5 su 10':'oltre 5 su 10'}) e devo fare ${n.nome}.`,malato:`${x.febbre?'Ho la febbre':'Sto male, ma senza febbre'}: non riesco a fare ${n.nome}.`}[tipo];
   try{await push(ref(db,`chat/${aid}/messages`),{ts:Date.now(),text,from:'athlete',fromName:window._ath?.name||'Atleta',read:false,adatta:Object.assign({tipo,pid:n.pid,wi:n.wi,sid:n.sid},x)});
     try{localStorage.setItem(nrK(n.pid,n.wi,n.sid),Date.now());}catch(e){}
     chiudiSeduta();showToast('Messaggio mandato al preparatore');progsRidisegna();
