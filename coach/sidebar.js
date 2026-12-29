@@ -1410,6 +1410,20 @@ window.RSChiavi=(function(){
     else if((g||0)<2)Object.values(v).forEach(x=>{if(x&&typeof x==='object')leggi(x,(g||0)+1);});return v;};
   return {nome,vero,scrivi,leggi};
 })();
+/* Cosa e' uscito da un blocco: sedute, km, ore e i tre fondamentali saliti di piu'. Lo usano la carta di
+   fine blocco nell'app e il messaggio di consegna del coach: stesso conto, stessi numeri. */
+window.RSBlocco={numeri(p,logs,finoA){
+  const W=Object.entries((p&&p.weeks)||{}).sort((a,b)=>(a[1].order||0)-(b[1].order||0)),v=x=>Array.isArray(x)?x:Object.values(x||{}),via=new Set(),pct=new Set();let tot=0,km=0,min=0;
+  W.forEach(([,w],k)=>Object.values(w.sessions||{}).forEach(s=>{if(!s)return;v(s.exercises).forEach(e=>{if(!e||!e.name)return;if(/^(Prevenzione|Tendine|Mirato)/.test(e.cue||''))via.add(e.name);if(+e.pct)pct.add(e.name);});
+    if((finoA==null||k<finoA)&&!(s.saltata&&s.saltata.c)&&!s.opz&&!['squadra','match'].includes(s.type))tot++;}));
+  const L=(logs||[]).filter(l=>l&&l.sessId!=null),fatte=new Set(L.map(l=>l.weekIdx+'|'+l.sessId)).size,E={};
+  L.forEach(l=>{km+=+(l.corsa&&l.corsa.km)||0;min+=+l.duration||0;Object.entries(l.exerciseData||{}).forEach(([n,a])=>{if(via.has(n))return;let b=0;
+    v(a).forEach(q=>{const kg=+String(q&&q.kg||'').replace(',','.'),r=parseInt(q&&q.reps)||0,rpe=+(q&&q.rpe)||0;if(kg>0&&r>0&&r<=12)b=Math.max(b,kg*(1+(r+(rpe?Math.max(0,Math.min(4,10-rpe)):0))/30));});if(b)(E[n]=E[n]||[]).push([+l.weekIdx||0,b]);});});
+  // prime due settimane contro le ultime due in cui c'era; prima i fondamentali, poi il resto
+  const base=/squat|deadlift|stacco|\brdl\b|bench|panca|hip thrust|strict press|military|overhead press|row\b|rematore|pull.?up|chin.?up|leg press|rfess|split squat/i;
+  const su=Object.entries(E).map(([n,A])=>{const w=A.map(q=>q[0]),a=Math.min(...w),z=Math.max(...w);if(z-a<3)return null;const m=f=>Math.max(...A.filter(f).map(q=>q[1]));return {n,da:Math.round(m(q=>q[0]<=a+1)),a:Math.round(m(q=>q[0]>=z-1)),r:pct.has(n)?2:base.test(n)?1:0};}).filter(q=>q&&q.a-q.da>=1)
+    .sort((a,b)=>b.r-a.r||b.a/b.da-a.a/a.da).slice(0,3).map(({n,da,a})=>({n,da,a}));
+  return {tot,fatte:Math.min(fatte,tot),km:Math.round(km),ore:Math.round(min/60),su};}};
 window.RSMuscoli=(function(){
   const GR={
     petto:{n:'Petto',c:'#F87171'},schiena:{n:'Schiena',c:'#4ADE80'},spalle:{n:'Spalle',c:'#FBBF24'},braccia:{n:'Braccia',c:'#F472B6'},

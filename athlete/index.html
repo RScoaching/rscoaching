@@ -1823,6 +1823,11 @@ body{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))!important}
 .cm-av{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:#FF6A2E;color:#1A0B05;font:600 13px/1 var(--ff);letter-spacing:-.02em;flex:none;font-variant-numeric:tabular-nums}
 .cm-n{font:700 11px var(--ff);color:#1A0B05;background:#FF8A57;border-radius:999px;padding:3px 8px;white-space:nowrap}
 .cm-card p{margin:10px 0 12px;font:400 15px/1.5 var(--ff);color:var(--ink8);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.bl-c{background:rgba(33,24,21,.9);border:1px solid rgba(255,214,196,.08);border-radius:16px;padding:16px}.bl-c h3{margin:0 0 12px;font:650 18px var(--ff);color:var(--ink8)}.bl-c h4{margin:16px 0 8px;font:600 15px var(--ff);color:var(--ink8)}
+.bl-n{display:flex;gap:22px;flex-wrap:wrap}.bl-n b{display:block;font:650 20px var(--ff);color:var(--ink8);font-variant-numeric:tabular-nums}.bl-n span,.bl-p{font:400 13px/1.45 var(--ff);color:var(--mut8)}
+.bl-su{list-style:none;margin:14px 0 0;padding:0}.bl-su li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid rgba(255,214,196,.08);font:500 15px var(--ff);color:var(--ink8)}.bl-su b{font-weight:600;color:#FF8A57;white-space:nowrap}.bl-p{margin:4px 0 0}.bl-ok{margin:14px 0 0;font:500 14px/1.5 var(--ff);color:#FF8A57}
+.bl-v{display:flex;gap:8px}.bl-v button{flex:1;min-height:48px;padding:6px;border-radius:12px;border:1px solid rgba(255,214,196,.14);background:rgba(255,214,196,.05);color:var(--ink8);font:600 14px var(--ff);cursor:pointer}.bl-v [aria-pressed=true]{background:#FF6A2E;border-color:#FF6A2E;color:#1A0B05}
+#bl-nota{width:100%;box-sizing:border-box;margin:10px 0;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,214,196,.14);background:rgba(255,214,196,.05);color:var(--ink8);font:400 16px/1.4 var(--ff)}
 .cm-act{display:flex;gap:8px}
 .cm-b{appearance:none;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid rgba(255,214,196,.12);background:rgba(255,214,196,.04);color:var(--ink8);font:600 14px var(--ff);cursor:pointer;transition:transform .16s var(--ease8)}
 .cm-b.pri{background:#FF6A2E;border-color:#FF6A2E;color:#1A0B05}
@@ -2083,6 +2088,7 @@ html body .ps7.oggi{background:var(--primary);color:#1A0B05}
     </section>
 
     <section class="o9-sec" id="cm-sec" hidden></section>
+    <section class="o9-sec" id="bl-sec" hidden></section>
 
     <section class="o9-sec" id="gara-sec" hidden></section>
 
@@ -2482,7 +2488,7 @@ function progsRete(){
   _progsTs=Date.now();
   // l'atleta legge solo i propri programmi: l'elenco sta in prog_idx/<atleta> (lo tiene aggiornato il coach)
   return get(ref(db,`prog_idx/${aid}`)).then(async x=>{const ids=Object.keys(x.val()||{});const P={};
-    await Promise.all(ids.map(pid=>get(ref(db,`programs/${pid}`)).then(p=>{if(p.exists())P[pid]=p.val();}).catch(()=>{})));
+    await Promise.all(ids.map(pid=>get(ref(db,`programs/${pid}`)).then(p=>{if(p.exists()&&!p.val().bozza)P[pid]=p.val();}).catch(()=>{})));
     return {val:()=>P};}).then(s=>{const P=s.val()||{},mio=JSON.stringify(progsMiei(P));let prima=null;
     try{prima=localStorage.getItem(PROGS_K);}catch(e){}
     try{localStorage.setItem(PROGS_K,mio);}catch(e){try{localStorage.removeItem(PROGS_K);}catch(e2){}}
@@ -2491,7 +2497,7 @@ function progsRete(){
 function progsRidisegna(n){
   if(!window._ath)return;
   if(!window._oggiPronto){if((n||0)<40)setTimeout(()=>progsRidisegna((n||0)+1),500);return;}
-  try{loadTodayPlan(window._ath,window._athRecs||{},window._athBest1rm||{},window._selectedDayIdx!=null?window._selectedDayIdx:window._todayIdx);renderPrograms(ST.progs);renderSettimana();}catch(e){}
+  try{loadTodayPlan(window._ath,window._athRecs||{},window._athBest1rm||{},window._selectedDayIdx!=null?window._selectedDayIdx:window._todayIdx);renderPrograms(ST.progs);renderSettimana();renderBlocco();}catch(e){}
 }
 function progsCarica(nuovo){
   if(nuovo||!_progsP){
@@ -2772,6 +2778,7 @@ if(!aid){
       const unread=window._chatMsgs.filter(m=>m.from==='coach'&&!m.read).length;
       try{renderCoachCard();}catch(e){}
       try{nrGuarda();}catch(e){}
+      try{renderBlocco();}catch(e){}
       const badge=document.getElementById('chat-badge');
       if(badge){
         if(unread>0){badge.textContent=unread>9?'9+':String(unread);badge.style.display='flex';}
@@ -3912,6 +3919,34 @@ function renderCoachCard(){
     <div class="cm-act">${vid?`<button type="button" class="cm-b pri" onclick="vdVedi('${m.video}')">Vedi la correzione</button>`:prg?`<button type="button" class="cm-b pri" onclick="apriConsegna()">Apri il programma</button>`:''}<button type="button" class="cm-b${vid||prg?'':' pri'}" onclick="bnSwitch('chat',[...document.querySelectorAll('.bn-item')].pop())">Rispondi</button></div></div>`;
 }
 window.renderCoachCard=renderCoachCard;
+/* ── FINE BLOCCO
+   Dal venerdi' dell'ultima settimana (o a sedute finite) e per due settimane dopo: cosa e' uscito dal
+   blocco e una domanda sola. La risposta va in chat col campo blocco={pid,voto,nota}: il preparatore
+   la trova nel pannello Prossimo blocco. */
+let BL={voto:''};
+function blProg(){const lun=_lunedi(new Date()).getTime(),gg=(new Date().getDay()+6)%7;
+  return Object.entries(ST.progs||{}).filter(([,p])=>p&&!p.archived&&!p.bozza&&p.assignedTo&&p.assignedTo[aid]&&_inizioProg(p)).map(([pid,p])=>{const W=Object.entries(p.weeks||{}).sort((a,b)=>(a[1].order||0)-(b[1].order||0));return {pid,p,W,n:W.length,d:Math.round((lun-_lunedi(_inizioProg(p)).getTime())/6048e5)};})
+    .filter(x=>x.n>=3&&x.d<x.n+2&&(x.d>=x.n||(x.d===x.n-1&&(gg>=4||Object.entries(x.W[x.n-1][1].sessions||{}).every(([sid,s])=>!s||s.saltata||logDi({pid:x.pid,wi:x.n-1,sid}))))))
+    // con il blocco nuovo gia' iniziato la domanda non serve piu'
+    .filter(x=>!Object.values(ST.progs||{}).some(q=>q&&q.prec===x.pid&&_inizioProg(q)&&_inizioProg(q).getTime()<=Date.now())).sort((a,b)=>b.d-b.n-(a.d-a.n))[0]||null;}
+function blNumeri(x){return RSBlocco.numeri(x.p,(ST.logs||[]).filter(l=>l&&l.progId===x.pid));}
+function renderBlocco(){
+  const el=document.getElementById('bl-sec');if(!el)return;const x=ST.progs?blProg():null;if(!x||!window._chatMsgs){el.hidden=true;return;}
+  const N=blNumeri(x);if(!N.fatte){el.hidden=true;return;}
+  const gia=window._chatMsgs.find(m=>m.blocco&&m.blocco.pid===x.pid),nota=(document.getElementById('bl-nota')||{}).value||'';
+  if(document.activeElement&&document.activeElement.id==='bl-nota'&&!gia)return;
+  el.hidden=false;
+  el.innerHTML=`<div class="bl-c"><h3>${x.d>=x.n?'Blocco finito':'Il blocco sta finendo'}</h3><div class="bl-n"><div><b>${N.fatte} su ${N.tot}</b><span>sedute</span></div>${N.km?`<div><b>${nfIt(N.km)} km</b><span>di corsa</span></div>`:''}${N.ore?`<div><b>${nfIt(N.ore)} ore</b><span>di allenamento</span></div>`:''}</div>
+    ${N.su.length?`<ul class="bl-su">${N.su.map(q=>`<li><span>${escH(q.n)}</span><b>da ${q.da} a ${q.a} kg</b></li>`).join('')}</ul><p class="bl-p">Massimale stimato dalle tue serie, inizio e fine blocco.</p>`:''}
+    ${gia?`<p class="bl-ok">Risposta mandata al preparatore. Ne tiene conto nel prossimo blocco.</p>`:`<h4 id="bl-q">Com'e' stato?</h4><div class="bl-v" role="group" aria-labelledby="bl-q">${[['facile','Troppo facile'],['giusto','Giusto'],['duro','Troppo duro']].map(([k,t])=>`<button type="button" aria-pressed="${BL.voto===k}" onclick="blVoto('${k}')">${t}</button>`).join('')}</div>
+    ${BL.voto?`<textarea id="bl-nota" rows="2" maxlength="300" aria-label="Cosa cambieresti" placeholder="Cosa ti e' piaciuto, cosa cambieresti (facoltativo)">${escH(nota)}</textarea><button type="button" class="cm-b pri" id="bl-ok" onclick="blManda('${x.pid}')">Manda al preparatore</button>`:''}`}</div>`;
+}
+window.blVoto=k=>{BL.voto=k;renderBlocco();};
+window.blManda=async pid=>{const b=document.getElementById('bl-ok'),nota=((document.getElementById('bl-nota')||{}).value||'').trim();if(!b||b.disabled||!BL.voto)return;b.disabled=true;b.textContent='Invio...';
+  const T={facile:'troppo facile',giusto:'giusto',duro:'troppo duro'}[BL.voto];
+  try{await push(ref(db,`chat/${aid}/messages`),{ts:Date.now(),text:'Blocco finito: '+T+'.'+(nota?' '+nota:''),from:'athlete',fromName:(window._ath||{}).name||'Atleta',read:false,blocco:{pid,voto:BL.voto,nota:nota||null}});}
+  catch(e){b.disabled=false;b.textContent='Manda al preparatore';showToast('Non mandato: controlla la rete e riprova');}};
+
 window.apriConsegna=()=>{markChatRead();bnSwitch('piano',[...document.querySelectorAll('.bn-item')].find(x=>/piano/.test(x.getAttribute('onclick')||'')));window.scrollTo(0,0);};
 
 // ── I TUOI PROGRESSI
@@ -4360,7 +4395,7 @@ async function loadTodayPlan(athlete,records,best1rm,targetDayIdx){
     :'Nessun allenamento programmato per questo giorno.';
   // programma appena finito o non ancora iniziato: lo si dice, con quello che e' stato fatto
   let np=['Nessun piano',noPlanMsg];
-  {const lun=_lunedi(new Date()).getTime();const L=Object.entries(progs).filter(([,p])=>p&&p.assignedTo&&p.assignedTo[aid]&&!p.archived&&_inizioProg(p)).map(([pid,p])=>{const n=Object.keys(p.weeks||{}).length,d=Math.round((lun-_lunedi(_inizioProg(p)).getTime())/6048e5);return {pid,p,n,d};}).filter(x=>x.n);
+  {const lun=_lunedi(new Date()).getTime();const L=Object.entries(progs).filter(([,p])=>p&&p.assignedTo&&p.assignedTo[aid]&&!p.archived&&!p.bozza&&_inizioProg(p)).map(([pid,p])=>{const n=Object.keys(p.weeks||{}).length,d=Math.round((lun-_lunedi(_inizioProg(p)).getTime())/6048e5);return {pid,p,n,d};}).filter(x=>x.n);
     const poi=L.filter(x=>x.d<0).sort((a,b)=>b.d-a.d)[0],fin=L.filter(x=>x.d>=x.n&&x.d<x.n+6).sort((a,b)=>(a.d-a.n)-(b.d-b.n))[0];
     if(poi)np=['Il programma inizia '+_inizioProg(poi.p).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'}).replace(/ì/g,"i'"),poi.p.name||''];
     else if(fin){const tot=Object.values(fin.p.weeks||{}).reduce((t,w)=>t+Object.values(w.sessions||{}).filter(s=>s&&!(s.saltata&&s.saltata.c)).length,0),fatte=new Set(ST.logs.filter(l=>l.progId===fin.pid&&l.sessId!=null).map(l=>l.weekIdx+'|'+l.sessId)).size;
@@ -4611,7 +4646,9 @@ function nrHtml(p,w,s){const r=nrStato(p,w,s),b=`<button type="button" class="nr
   return `<p class="nr-ok ${r.st==='adattata'?'si':''}">${r.st==='adattata'?'Adattata dal preparatore dopo il tuo avviso':'Il preparatore ha letto l\'avviso: la seduta resta com\'e\''}${r.st==='letta'&&(r.a.tipo==='dolore'||r.a.tipo==='malato')?`<span>${nrIntanto(r.a)}</span>`:''}</p>`+b;}
 // quando arriva la risposta la carta di oggi si aggiorna da sola
 let _nrFirma=null;
-function nrGuarda(){const f=JSON.stringify((window._chatMsgs||[]).filter(m=>m.adatta).map(m=>[m._key,!!m.adattaOk,!!m.adattaNo]));if(f===_nrFirma)return;const prima=_nrFirma;_nrFirma=f;if(prima!==null||f!=='[]')progsRidisegna();}
+function nrGuarda(){const f=JSON.stringify((window._chatMsgs||[]).filter(m=>m.adatta||(m.from==='coach'&&m.prog)).map(m=>[m._key,!!m.adattaOk,!!m.adattaNo]));if(f===_nrFirma)return;const prima=_nrFirma;_nrFirma=f;
+  // con l'app aperta il programma va riscaricato: la risposta arriva insieme alle sedute nuove
+  if(prima!==null)progsCarica(true).then(()=>progsRidisegna()).catch(()=>progsRidisegna());else if(f!=='[]')progsRidisegna();}
 let _nr=null;
 window.nrApri=(pid,wi,sid)=>{
   const W=Object.entries(((ST.progs||{})[pid]||{}).weeks||{}).sort((a,b)=>(a[1].order||0)-(b[1].order||0)),s=W[wi]&&(W[wi][1].sessions||{})[sid];if(!s)return;
