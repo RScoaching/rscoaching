@@ -1397,6 +1397,19 @@ window.RSPrehab = (function(){
    lo schema di movimento e se e' monopodalico; colori per gruppo (petto rosso, gambe blu,
    schiena verde, come i fogli di carta), serie a settimana per gruppo, esercizi simili per
    Sostituisci e una scala per Progredisci / Regredisci. Il nome basta: italiano o inglese. */
+/* Nomi degli esercizi come chiavi del database. Firebase rifiuta / . # $ [ ] nelle chiavi: una seduta con
+   "Hip 90/90" non si salvava e restava in coda sul telefono. Si scrivono con il segno gemello e si rileggono
+   col nome vero: scrivi(seduta) prima di mandare, leggi(sedute) appena arrivano. */
+window.RSChiavi=(function(){
+  const A='/.#$[]',B='\u2215\uFF0E\uFF03\uFF04\uFF3B\uFF3D',gira=(s,x,y)=>[...String(s)].map(c=>{const i=x.indexOf(c);return i<0?c:y[i];}).join('');
+  const nome=n=>gira(n,A,B),vero=n=>gira(n,B,A);
+  const mappa=(o,f)=>{const r={};Object.entries(o||{}).forEach(([k,v])=>{r[f(k)]=v;});return r;};
+  const scrivi=l=>l&&l.exerciseData?Object.assign({},l,{exerciseData:mappa(l.exerciseData,nome)}):l;
+  // sedute di un atleta o di tutti: si cerca exerciseData fino a due livelli sotto
+  const leggi=(v,g)=>{if(!v||typeof v!=='object')return v;if(v.exerciseData&&typeof v.exerciseData==='object'){if(/[\u2215\uFF0E\uFF03\uFF04\uFF3B\uFF3D]/.test(Object.keys(v.exerciseData).join('')))v.exerciseData=mappa(v.exerciseData,vero);}
+    else if((g||0)<2)Object.values(v).forEach(x=>{if(x&&typeof x==='object')leggi(x,(g||0)+1);});return v;};
+  return {nome,vero,scrivi,leggi};
+})();
 window.RSMuscoli=(function(){
   const GR={
     petto:{n:'Petto',c:'#F87171'},schiena:{n:'Schiena',c:'#4ADE80'},spalle:{n:'Spalle',c:'#FBBF24'},braccia:{n:'Braccia',c:'#F472B6'},
@@ -3429,7 +3442,7 @@ dialog.rsad[open]{display:flex;flex-direction:column}dialog.rsad::backdrop{backg
       <div class="rsad-r" role="group" aria-label="Cosa e' successo">${Object.entries(R.EVENTI).map(([k,t])=>kk(A.ev.tipo===k,`data-t="${k}"`,t)).join('')}</div>
       ${(c=>c?`<div class="rsad-p">${c}</div>`:'')(campi())}
       ${r&&r.avvisi.length?`<div class="rsad-av" role="status">${r.avvisi.map(t=>`<p>${E(t)}</p>`).join('')}</div>`:''}
-      ${!r?'':!o?`<p class="rsad-pe">${A.ev.tipo==='tempo'?'La seduta sta gia\' nei minuti che ha: non serve cambiarla.':'Non c\'e\' niente da cambiare: la settimana va bene cosi\'.'}</p>`:`<div class="rsad-g"><div class="rsad-os" role="radiogroup" aria-label="Proposte">${r.opzioni.map((x,i)=>`<button type="button" class="rsad-o" role="radio" aria-checked="${i===A.sel}" data-o="${i}">${i?'':'<span>Consigliata</span>'}<b>${E(x.nome)}</b></button>`).join('')}</div>
+      ${!r?'':!o?`<p class="rsad-pe">${A.ev.tipo==='tempo'?'La seduta sta gia\' nei minuti che ha: non serve cambiarla.':A.ev.tipo==='dolore'?'Nei prossimi giorni non ci sono sedute che caricano questa zona: niente da togliere. Senti l\'atleta e tienine conto nel prossimo programma.':'Non c\'e\' niente da cambiare: la settimana va bene cosi\'.'}</p>`:`<div class="rsad-g"><div class="rsad-os" role="radiogroup" aria-label="Proposte">${r.opzioni.map((x,i)=>`<button type="button" class="rsad-o" role="radio" aria-checked="${i===A.sel}" data-o="${i}">${i?'':'<span>Consigliata</span>'}<b>${E(x.nome)}</b></button>`).join('')}</div>
         <div class="rsad-d"><p class="rsad-pe">${E(o.perche.join(' '))}${o.perso?` <em>Si perde: ${E(o.perso)}.</em>`:''}</p>
           ${o.prima.slice(0,2).map((a,i)=>settimana(a,o.dopo[i])).join('')}
           <details class="rsad-m"${o.cambi.length<4?' open':''}><summary>Cosa cambia: ${o.cambi.length===1?'una seduta':o.cambi.length+' sedute'}${o.prima.length>2?' in '+o.prima.length+' settimane':''}</summary><ul class="rsad-l" style="margin-top:8px">${o.cambi.map(c=>`<li><i>S${c.k+1}</i><span><b>${E(c.nome)}</b>: ${E(c.t)}</span></li>`).join('')}</ul></details>

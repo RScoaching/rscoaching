@@ -2432,6 +2432,8 @@ html body .ps7.oggi{background:var(--primary);color:#1A0B05}
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import * as FB from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 import { accessoAtleta, memoria } from "./accesso.js";
+// se sidebar.js in memoria e' ancora quello di prima
+if(!window.RSChiavi)window.RSChiavi={nome:n=>n,vero:n=>n,scrivi:l=>l,leggi:v=>v};
 
 // apre l'app anche senza rete (exercises_db.js, SENZA RETE)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('../exercises_db.js',{scope:'../'}).catch(()=>{});
@@ -2467,7 +2469,7 @@ const ST={logs:[],sess:{},ci:{},q:{},progs:null};
 // (prima si scaricavano tutti fino a tre volte di fila, dopo i massimali: ~10 secondi)
 // sedute finite senza rete (session.html le mette in coda sul telefono): si mandano qui con la stessa chiave
 async function codaInvia(){const K='rs_coda_logs_'+aid;let c={};try{c=JSON.parse(localStorage.getItem(K)||'{}')||{};}catch(e){}
-  for(const [k,d] of Object.entries(c)){try{await Promise.race([set(ref(db,`session_logs/${aid}/${k}`),d),new Promise((_,ko)=>setTimeout(()=>ko(0),15000))]);
+  for(const [k,d] of Object.entries(c)){try{await Promise.race([set(ref(db,`session_logs/${aid}/${k}`),RSChiavi.scrivi(d)),new Promise((_,ko)=>setTimeout(()=>ko(0),15000))]);
     let c2={};try{c2=JSON.parse(localStorage.getItem(K)||'{}')||{};}catch(e){}delete c2[k];try{if(Object.keys(c2).length)localStorage.setItem(K,JSON.stringify(c2));else localStorage.removeItem(K);}catch(e){}showToast('Seduta salvata senza rete: inviata ora');}catch(e){}}}
 window.addEventListener('online',()=>{if(aid)codaInvia();});
 let _progsP=null,_progsTs=0;
@@ -2660,7 +2662,7 @@ if(!aid){
 
     // Session logs (actual workouts)
     onValue(ref(db,`session_logs/${aid}`),wlogSnap=>{
-      ST.logsRaw=wlogSnap.val()||{};gmLogs();
+      ST.logsRaw=RSChiavi.leggi(wlogSnap.val()||{});gmLogs();
       renderWorkoutLogs(ST.logs);
       oggiAgg();
     });
@@ -4465,7 +4467,7 @@ window.mdSalva=async()=>{
   const nome=(document.getElementById('md-nome').value||'').trim()||l.sessName||'Seduta',min=num(document.getElementById('md-min').value),nota=(document.getElementById('md-nota').value||'').trim()||null;
   const up={sessName:nome,note:nota};if(min&&min>0&&min<400)up.duration=Math.round(min);if(MOD.rpe)up.avgRpe=MOD.rpe;
   if(l.exerciseData){const ed={};let tot=0;document.querySelectorAll('.md-ex').forEach(b=>{const A=[...b.querySelectorAll('.md-set')].map(r=>{const [rp,kg]=r.querySelectorAll('input');return {reps:num(rp.value),kg:num(kg.value),rpe:r.dataset.r?+r.dataset.r:null};}).filter(x=>x.kg!=null||x.reps!=null);if(A.length){ed[b.dataset.n]=A;tot+=A.length;}});up.exerciseData=ed;up.totalSets=tot;}
-  try{await update(ref(db,`session_logs/${aid}/${MOD.k}`),up);
+  try{await update(ref(db,`session_logs/${aid}/${MOD.k}`),RSChiavi.scrivi(up));
     const g=isoLoc(l.ts),S=ST.sess[g];if(S&&MOD.rpe&&(S.day===l.sessName||!S.day))await update(ref(db,`sessions/${aid}/${g}`),{rpe:MOD.rpe,...(up.duration?{min:up.duration}:{}),day:nome});
     Object.assign(l,up);showToast('Seduta corretta');apriLog(l.ts);}
   catch(e){console.error(e);showToast('Non salvata: controlla la connessione');}

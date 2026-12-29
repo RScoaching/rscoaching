@@ -1254,6 +1254,12 @@ html body .ex-nav .ex-dot{width:30px!important;height:30px!important;min-width:3
 .fine-si{background:var(--primary,#FF6A2E);color:#1A0B05}
 .fine-no{background:rgba(255,214,196,.08);color:var(--white,#F4F1EC)}
 .post7{margin:14px 16px 0;padding:16px;border-radius:16px;background:rgba(33,24,21,.9);border:1px solid rgba(255,214,196,.08);display:flex;flex-direction:column;gap:10px}
+.pesi9{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid rgba(255,214,196,.08)}
+.pesi9 b{display:block;font:600 15px var(--ff);color:#F4F1EC}.pesi9 i{font:400 13px var(--ff);color:#B5ABA4}
+.pesi9-c{display:flex;align-items:center;gap:6px;flex:none}.pesi9-c em{font:500 13px var(--ff);color:#B5ABA4}
+.pesi9 input{width:84px;min-height:46px;box-sizing:border-box;text-align:center;border-radius:10px;border:1px solid rgba(255,214,196,.16);background:rgba(255,214,196,.05);color:#F4F1EC;font:600 17px var(--ff)}
+.pesi9.ok input{border-color:var(--primary)}.pesi9-n{margin:8px 0 0;font:400 13px var(--ff);color:#B5ABA4}
+#pesi-card[hidden]{display:none}
 .post7-h b{display:block;font:650 17px var(--ff);letter-spacing:-.02em;color:var(--white,#F4F1EC)}
 .post7-h span{font-size:13px;color:var(--muted,#B5ABA4)}
 .post7-foto{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:84px;border-radius:12px;border:1.5px dashed rgba(255,214,196,.18);color:#C9B8AE;font:500 14px var(--ff);cursor:pointer;background:center/cover no-repeat}
@@ -1435,13 +1441,8 @@ html body .ex-nav .ex-dot{width:30px!important;height:30px!important;min-width:3
     <div class="pr-section-title">Nuovi Personal Record</div>
     <div id="pr-list"></div>
   </div>
-  <!-- FOTO E COMMENTO: restano negli ultimi allenamenti dell'app, come un diario -->
-  <div class="post7" id="post7">
-    <div class="post7-h"><b>Foto e commento</b><span>Restano nei tuoi allenamenti, come un diario</span></div>
-    <label class="post7-foto" id="post7-foto"><input type="file" accept="image/*" onchange="postFoto(this.files&&this.files[0])"><span class="post7-ic" data-rsi="foto"></span><em>Aggiungi una foto</em></label>
-    <textarea id="post7-t" rows="2" maxlength="280" placeholder="Com'e' andata? Puoi usare anche le emoji"></textarea>
-    <button type="button" class="post7-salva" id="post7-salva" onclick="postSalva()">Salva nel diario</button>
-  </div>
+  <!-- PESI NON SCRITTI durante la seduta -->
+  <div class="ci-card" id="pesi-card" hidden></div>
   <!-- CHECK-IN POST ALLENAMENTO -->
   <div class="ci-card" id="ci-card">
     <div class="ci-hd">
@@ -1451,6 +1452,13 @@ html body .ex-nav .ex-dot{width:30px!important;height:30px!important;min-width:3
     <div id="ci-body" class="ci7-body"></div>
     <button class="ci-submit" id="ci-submit-btn" onclick="saveSessionCheckin()" disabled>Manca l'RPE</button>
     <button class="ci-skip" onclick="skipCheckin()">Salta per ora</button>
+  </div>
+  <!-- FOTO E COMMENTO: restano negli ultimi allenamenti dell'app, come un diario -->
+  <div class="post7" id="post7">
+    <div class="post7-h"><b>Foto e commento</b><span>Restano nei tuoi allenamenti, come un diario</span></div>
+    <label class="post7-foto" id="post7-foto"><input type="file" accept="image/*" onchange="postFoto(this.files&&this.files[0])"><span class="post7-ic" data-rsi="foto"></span><em>Aggiungi una foto</em></label>
+    <textarea id="post7-t" rows="2" maxlength="280" placeholder="Com'e' andata? Puoi usare anche le emoji"></textarea>
+    <button type="button" class="post7-salva" id="post7-salva" onclick="postSalva()">Salva nel diario</button>
   </div>
 </div><!-- end .done-scroll -->
 
@@ -1470,6 +1478,8 @@ html body .ex-nav .ex-dot{width:30px!important;height:30px!important;min-width:3
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import * as FB from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 import { accessoAtleta, memoria } from "./accesso.js";
+// se sidebar.js in memoria e' ancora quello di prima
+if(!window.RSChiavi)window.RSChiavi={nome:n=>n,vero:n=>n,scrivi:l=>l,leggi:v=>v};
 
 const cfg={apiKey:"AIzaSyAayWDWvUQqtAfIlm7qA8kMKxJu2-_y7k4",authDomain:"rscoaching-a6c61.firebaseapp.com",databaseURL:"https://rscoaching-a6c61-default-rtdb.europe-west1.firebasedatabase.app",projectId:"rscoaching-a6c61",storageBucket:"rscoaching-a6c61.firebasestorage.app",messagingSenderId:"499942544251",appId:"1:499942544251:web:bd246cc6846b0fad89e3de"};
 const app=initializeApp(cfg);
@@ -1657,7 +1667,7 @@ const CODA_K='rs_coda_logs_'+AID;
 function codaLeggi(){try{return JSON.parse(localStorage.getItem(CODA_K)||'{}')||{};}catch(e){return {};}}
 function codaScrivi(c){try{if(Object.keys(c).length)localStorage.setItem(CODA_K,JSON.stringify(c));else localStorage.removeItem(CODA_K);}catch(e){}}
 function conTempo(p,ms){return Promise.race([p,new Promise((_,ko)=>setTimeout(()=>ko(new Error('rete lenta')),ms))]);}
-async function codaInvia(){for(const [k,d] of Object.entries(codaLeggi())){try{await conTempo(set(ref(db,`session_logs/${AID}/${k}`),d),15000);const c=codaLeggi();delete c[k];codaScrivi(c);}catch(e){}}}
+async function codaInvia(){for(const [k,d] of Object.entries(codaLeggi())){try{await conTempo(set(ref(db,`session_logs/${AID}/${k}`),RSChiavi.scrivi(d)),15000);const c=codaLeggi();delete c[k];codaScrivi(c);}catch(e){}}}
 window.addEventListener('online',()=>codaInvia());
 async function init(){
   codaInvia();
@@ -1666,7 +1676,7 @@ async function init(){
     const [aS,rmS,logsS,liveS]=await Promise.all([
       get(ref(db,`athletes/${AID}`)),
       get(ref(db,`rm_records/${AID}`)).catch(()=>({val:()=>null})),
-      get(ref(db,`session_logs/${AID}`)),
+      get(ref(db,`session_logs/${AID}`)).then(s=>{const v=RSChiavi.leggi(s.val());return {val:()=>v};}),
       conTempo(get(ref(db,`live_sessioni/${AID}/${LIVE_K}`)),5000).catch(()=>null)
     ]);
     {const lv=liveS&&liveS.exists&&liveS.exists()?liveS.val():null;
@@ -2523,7 +2533,7 @@ function renderPesi(ex,ei){
   // esercizi a tempo, di mobilita' o di prevenzione: niente chili, la casella delle
   // ripetizioni prende tutta la riga e dice secondi o "per lato"
   const tempo=/["'”’]|sec|min/i.test(String(ex.reps||''));
-  const noKg=tempo||/^Prevenzione/i.test(ex.cue||'')||/plank|dead ?bug|bird ?dog|90-90|stretch|mobilit|respir|cat cow|balance|equilibrio|pogo|hop|skip|wall sit|isometric/i.test(ex.name||'');
+  const noKg=senzaKg(ex);
   const repTxt=r=>String(r||'').replace(/\s*per lato/i,'/lato');
 
   // Build set rows HTML
@@ -3181,6 +3191,39 @@ window.toggleCampo=ei=>{
   }
 };
 
+// esercizi a tempo, di mobilita' o di prevenzione: niente chili
+function senzaKg(ex){return /["'”’]|sec|min/i.test(String(ex.reps||''))||/^Prevenzione/i.test(ex.cue||'')||/plank|dead ?bug|bird ?dog|90-90|stretch|mobilit|respir|cat cow|balance|equilibrio|pogo|hop|skip|wall sit|isometric/i.test(ex.name||'');}
+/* Serie spuntate senza scrivere il peso: a fine seduta si chiede una volta per esercizio. Senza chili
+   la progressione della volta dopo non sa da dove partire. */
+const CORPO_L=/push.?up|pull.?up|chin.?up|\bdip|nordic|copenhagen|\bcrunch|sit.?up|burpee|jump|bound|slider|glute bridge|bodyweight|corpo libero|elastic|band(ed)?\b|ab wheel|leg raise|side.?lying|clam|inchworm|bear crawl/i;
+const pkgKg=x=>parseFloat(String(x&&x.kg||'').replace(',','.'))>0;
+function pesiMancanti(){
+  const M=new Map(),metti=(n,sd)=>{const f=Object.values(sd||{}).filter(x=>x&&x.done);if(!f.length||f.every(pkgKg))return;
+    const h=(_prevKg[n]||[]),u=Object.values(h).map(x=>x&&+x.kg||0).filter(x=>x>0);
+    if(!M.has(n))M.set(n,{n,tot:0,senza:0,ult:u.length?Math.max(...u):null});const m=M.get(n);m.tot+=f.length;m.senza+=f.filter(x=>!pkgKg(x)).length;};
+  exs.forEach((ex,i)=>{if(ex._type==='pesi'&&ex.name&&!senzaKg(ex)&&!CORPO_L.test(ex.name))metti(ex.name,setData[i]);
+    if(ex._type==='complex')(ex.items||[]).forEach((it,ci)=>{if(it&&it.name&&!senzaKg(it)&&!CORPO_L.test(it.name))metti(it.name,(setData[i]||{})[ci]);});});
+  return [...M.values()];
+}
+function pesiDisegna(){
+  const c=document.getElementById('pesi-card');if(!c)return;const L=pesiMancanti();c.hidden=!L.length;if(!L.length)return;
+  c.innerHTML=`<div class="ci-hd"><div class="ci-hd-title">Che peso hai usato?</div><div class="ci-hd-sub">Serve per proporti il carico giusto la prossima volta</div></div>`+
+    L.map((m,i)=>`<label class="pesi9"><span><b>${escH(m.n)}</b><i>${m.senza===m.tot?m.tot+(m.tot===1?' serie':' serie'):m.senza+' serie su '+m.tot+' senza peso'}${m.ult?', ultima volta '+String(m.ult).replace('.',',')+' kg':''}</i></span><span class="pesi9-c"><input type="number" inputmode="decimal" min="0" max="500" step="0.5" placeholder="-" data-n="${escH(m.n)}" onchange="pesoSalva(this)" aria-label="Chili usati in ${escH(m.n)}"><em>kg</em></span></label>`).join('')+
+    `<p class="pesi9-n">A corpo libero lascia vuoto.</p>`;
+}
+window.pesoSalva=async el=>{
+  const n=el.dataset.n,v=parseFloat(String(el.value).replace(',','.')),D=window._logDati,k=window._logRef&&window._logRef.key;if(!D||!k)return;
+  const kg=v>0&&v<=500?v:null;if(el.value&&!kg){el.value='';return;}
+  // si riempiono solo le serie rimaste senza peso: quelle scritte in seduta non si toccano
+  if(!el._ix)el._ix=(D.exerciseData&&D.exerciseData[n]||[]).map((x,i)=>x.kg?-1:i).filter(i=>i>=0);
+  el._ix.forEach(i=>{D.exerciseData[n][i].kg=kg;});
+  const sd=x=>Object.values(x||{}).forEach(y=>{if(y&&y.done&&(!pkgKg(y)||y._dopo)){y.kg=kg?String(kg):'';y._dopo=1;}});
+  exs.forEach((ex,i)=>{if(ex._type==='pesi'&&ex.name===n)sd(setData[i]);if(ex._type==='complex')(ex.items||[]).forEach((it,ci)=>{if(it&&it.name===n)sd((setData[i]||{})[ci]);});});
+  const c=codaLeggi(),inCoda=!!c[k];if(inCoda){c[k]=D;codaScrivi(c);}
+  const box=el.closest('.pesi9');box.classList.toggle('ok',!!kg);
+  try{await conTempo(set(ref(db,`session_logs/${AID}/${k}/exerciseData/${RSChiavi.nome(n)}`),D.exerciseData[n]),8000);}
+  catch(e){const c2=codaLeggi();c2[k]=D;codaScrivi(c2);}
+};
 function checkPR(ex,ei,s){
   const d=setData[ei][s];
   if(!d?.kg||!d?.done)return;
@@ -3444,6 +3487,7 @@ window.riapriSeduta=async()=>{
     for(const r of _prRefs)await set(r,null);}catch(e){toast('Non riesco a riaprire: controlla la connessione');return;}
   _prRefs=[];window._logRef=null;_sessionFinished=false;saveProgress();
   document.getElementById('done-screen').classList.remove('show');document.getElementById('sapp').style.display='';
+  exs.forEach((_,i)=>{try{renderCard(i);}catch(e){}});
   toast('Seduta riaperta: continua da dove eri');
 };
 async function finish(){
@@ -3495,7 +3539,7 @@ async function finish(){
   const _dati=JSON.parse(JSON.stringify({
     ...(MODLOG||{}),modificata:MODLOG?Date.now():undefined,
     ts:MODLOG&&MODLOG.ts?MODLOG.ts:Date.now(),progId:PROG,weekIdx:WEEK,sessId:SESS,
-    sessName:session.name||'Sessione',duration:dur,totalSets,newPRs,
+    sessName:session.name||'Sessione',duration:dur,totalSets,serie:(c=>c.prev?[c.fatte,c.prev]:null)(contaSerie()),newPRs,
     condSecs:condSecs||(MODLOG&&MODLOG.condSecs)||0,condRounds,isQuick,avgRpe,exerciseData,...(_pz.length?{parziali:_pz}:{}),
     cardio:exs.map((ex,i)=>ex._type==='cardio'&&(campoChecked[i]||+(cardioData[i]||{}).fatto>=60)?{name:ex.name,k:ex.cardio.k,min:+(cardioData[i]||{}).min||(+(cardioData[i]||{}).fatto>=30?Math.round(cardioData[i].fatto/60):null)||ex.cardio.min||null,km:+(cardioData[i]||{}).km||ex.cardio.km||null,fc:+(cardioData[i]||{}).fc||null,macchina:(cardioData[i]||{}).macchina||null}:null).filter(Boolean),
     campo:exs.map((ex,i)=>ex._type==='campo'&&campoChecked[i]?ex.name:null).filter(Boolean),
@@ -3504,9 +3548,10 @@ async function finish(){
     date:(MODLOG&&MODLOG.date)||now.toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'})
   }));
   if(MODLOG){if(!_dati.avgRpe&&MODLOG.avgRpe)_dati.avgRpe=MODLOG.avgRpe;_dati.newPRs=MODLOG.newPRs||[];}
+  window._logDati=_dati;
   {const c=codaLeggi();c[_r.key]=_dati;codaScrivi(c);}
   let _inviata=true;
-  try{await conTempo(set(_r,_dati),8000);const c=codaLeggi();delete c[_r.key];codaScrivi(c);}catch(e){_inviata=false;}
+  try{await conTempo(set(_r,RSChiavi.scrivi(_dati)),8000);const c=codaLeggi();delete c[_r.key];codaScrivi(c);}catch(e){_inviata=false;}
   window._logInAttesa=!_inviata;
 
   if(newPRs.length&&!MODLOG){
@@ -3535,6 +3580,13 @@ async function finish(){
   if(!_inviata){const h=document.querySelector('#done-screen .done-hero');if(h)h.insertAdjacentHTML('afterbegin','<div class="coda-av">Niente rete: la seduta e\' salvata sul telefono e si invia da sola appena torna la connessione.</div>');}
 }
 
+// serie previste e fatte: l'anello a fine seduta e, nel registro, quello che legge il preparatore
+function contaSerie(){let prev=0,fatte=0;
+  exs.forEach((ex,i)=>{const sd=setData[i]||{};
+    if(ex._type==='complex')(ex.items||[]).forEach((_,ci)=>Object.values(sd[ci]||{}).forEach(x=>{prev++;if(x&&x.done)fatte++;}));
+    else if(ex._type==='pesi')Object.values(sd).forEach(x=>{prev++;if(x&&x.done)fatte++;});
+    else if(ex._type==='campo'||ex._type==='cardio'){prev++;if(campoChecked[i])fatte++;}});
+  return {prev,fatte};}
 function showDoneScreen(dur,totalSets,avgRpe){
   // Chiudi la tastiera iOS e resetta lo scroll per evitare lo sfasamento del viewport
   if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
@@ -3542,11 +3594,7 @@ function showDoneScreen(dur,totalSets,avgRpe){
   document.getElementById('sapp').style.display='none';
   const ds=document.getElementById('done-screen');ds.classList.add('show');
   // quota delle serie fatte su quelle previste: l'anello non dice 100% se se ne sono saltate
-  let prev=0,fatte=0;
-  exs.forEach((ex,i)=>{const sd=setData[i]||{};
-    if(ex._type==='complex')(ex.items||[]).forEach((_,ci)=>Object.values(sd[ci]||{}).forEach(x=>{prev++;if(x&&x.done)fatte++;}));
-    else if(ex._type==='pesi')Object.values(sd).forEach(x=>{prev++;if(x&&x.done)fatte++;});
-    else if(ex._type==='campo'||ex._type==='cardio'){prev++;if(campoChecked[i])fatte++;}});
+  const {prev,fatte}=contaSerie();
   const pct=prev?Math.round(fatte/prev*100):100;
   const pe=document.querySelector('.done-ring-pct');if(pe)pe.textContent=pct+'%';
   setTimeout(()=>{const rf=document.getElementById('done-ring-fill');if(rf){rf.classList.add('animate');if(pct<100)rf.style.strokeDashoffset=String(345.6*(1-pct/100));}},100);
@@ -3582,14 +3630,14 @@ function showDoneScreen(dur,totalSets,avgRpe){
       <div class="ds-val">${totalSets}</div>
       <div class="ds-lbl">Serie completate</div>
     </div>
-    <div class="ds-item" style="padding:12px 14px;">
+    ${finVolKg>0?`<div class="ds-item" style="padding:12px 14px;">
       <div class="ds-val">${volDisplay}</div>
       <div class="ds-lbl">Volume sollevato</div>
-    </div>
-    <div class="ds-item" style="padding:12px 14px;">
-      <div class="ds-val" style="color:${rpeColor};">${avgRpe||'-'}</div>
+    </div>`:''}
+    ${avgRpe?`<div class="ds-item" style="padding:12px 14px;">
+      <div class="ds-val" style="color:${rpeColor};">${avgRpe}</div>
       <div class="ds-lbl">RPE medio</div>
-    </div>`;
+    </div>`:''}`;
 
   if(newPRs.length){
     document.getElementById('pr-sec').style.display='block';
@@ -3603,7 +3651,8 @@ function showDoneScreen(dur,totalSets,avgRpe){
 
   // check-in dopo la seduta: RPE proposto dalla media delle serie, da confermare
   CI.rpe=avgRpe?Math.max(1,Math.min(10,Math.round(avgRpe))):null;CI.zone=new Set();CI.nota='';CI.min=dur>0?dur:null;CI.min0=CI.min;
-  ciDisegna();
+  {const c=document.getElementById('ci-card');if(c&&document.getElementById('ci-body')){c.style.display='';document.getElementById('done-actions').style.display='none';}}
+  pesiDisegna();ciDisegna();
 }
 
 /* ── PRONTEZZA E RPE: le stesse domande dell'app
