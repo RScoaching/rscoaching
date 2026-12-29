@@ -3452,7 +3452,7 @@ dialog.rsad[open]{display:flex;flex-direction:column}dialog.rsad::backdrop{backg
     if(o&&A.testo==null)A.testo=R.messaggio(A.ev,o,nomeA(),multi);
     const co=D.querySelector('.rsad-c'),st=co?co.scrollTop:0;
     D.innerHTML=`<div class="rsad-h"><div><h3 id="rsad-tit">Adatta il programma</h3><p>${E(multi?A.atleti.length+' atleti':(A.atleti[0]||{}).nome||'Nessun atleta')} &#183; ${E(A.p.name||'Programma')} &#183; settimana ${A.wi+1} di ${W().length}, ${R.GG[A.oggi]}</p></div><button type="button" class="rsad-x" data-x aria-label="Chiudi">&#215;</button></div>
-    <div class="rsad-c">${multi?`<div class="rsad-av"><p>Questo programma e' di ${E(A.atleti.map(a=>a.nome).join(', '))}: la modifica vale per tutti.</p></div>`:''}
+    <div class="rsad-c">${multi?`<div class="rsad-av"><p>Questo programma e' di ${E(A.atleti.map(a=>a.nome).join(', '))}: la modifica vale per tutti.${A.aid?' Il motivo lo legge solo '+E((A.atleti.find(a=>a.id===A.aid)||{}).nome||'chi l\'ha segnalato')+'.':''}</p></div>`:''}
       <div class="rsad-r" role="group" aria-label="Cosa e' successo">${Object.entries(R.EVENTI).map(([k,t])=>kk(A.ev.tipo===k,`data-t="${k}"`,t)).join('')}</div>
       ${(c=>c?`<div class="rsad-p">${c}</div>`:'')(campi())}
       ${r&&r.avvisi.length?`<div class="rsad-av" role="status">${r.avvisi.map(t=>`<p>${E(t)}</p>`).join('')}</div>`:''}
@@ -3480,10 +3480,14 @@ dialog.rsad[open]{display:flex;flex-direction:column}dialog.rsad::backdrop{backg
     // il programma e' cambiato mentre il pannello era aperto: non si sovrascrive
     if(S.attuale){const q=S.attuale();if(!q||Object.keys(o.up).some(k=>JSON.stringify(leggi(q,k))!==JSON.stringify(leggi(S.p,k)))){D.querySelectorAll('.rsad-f button').forEach(b=>{b.disabled=false;});D.querySelector('.rsad-f span').textContent='Il programma e\' cambiato nel frattempo: chiudi e riapri.';return;}}
     const tutto=Object.assign({},up);
-    if(invia){const m={},ts=Date.now();S.atleti.forEach(a=>{const k=S.push(a.id);m[a.id]=k;tutto['chat/'+a.id+'/messages/'+k]={ts,text:t.split('[nome]').join(String(a.nome||'').trim().split(' ')[0]),from:'coach',fromName:'Raoul (Coach)',read:false,prog:S.pid};});
+    // programma condiviso: il motivo (dolore, febbre) lo legge solo l'atleta che l'ha detto
+    const neutro=S.aid&&S.atleti.length>1?R.messaggio({tipo:''},o,'[nome]',true).replace(/,? ?\(?(dolore|malattia|febbre)[^\n,)]*\)?/gi,''):'';
+    if(invia){const m={},ts=Date.now();S.atleti.forEach(a=>{const k=S.push(a.id);m[a.id]=k;tutto['chat/'+a.id+'/messages/'+k]={ts,text:(S.aid&&S.atleti.length>1&&a.id!==S.aid?neutro:t).split('[nome]').join(String(a.nome||'').trim().split(' ')[0]),from:'coach',fromName:'Raoul (Coach)',read:false,prog:S.pid};});
       // la Consegna del builder non deve riproporre queste modifiche come ancora da avvisare
       const c=S.p.consegna;if(c&&c.f){const q=R.applica(S.p,o.up),f=cl(c.f);Object.keys(o.up).forEach(k=>{const x=k.split('/');if(x[2]==='sessions'&&x[3]){f[x[1]]=f[x[1]]||{};const s=q.weeks[x[1]]&&q.weeks[x[1]].sessions[x[3]];if(s)f[x[1]][x[3]]=R.firma(s);else delete f[x[1]][x[3]];}});tutto[pre+'consegna']={ts,m,f};prima[pre+'consegna']=cl(c);}}
     if(S.richiesta)tutto['chat/'+S.richiesta.aid+'/messages/'+S.richiesta.k+'/adattaOk']=Date.now();
+    // altro da segnare insieme alla modifica (il check-in visto): annullando torna com'era
+    if(S.segna)Object.entries(S.segna).forEach(([k,v])=>{tutto[k]=v;prima[k]=null;});
     // annullando, la richiesta dell'atleta torna aperta
     if(S.richiesta)prima['chat/'+S.richiesta.aid+'/messages/'+S.richiesta.k+'/adattaOk']=null;
     try{await S.salva(tutto);}catch(e){console.error('adatta',e);D.querySelectorAll('.rsad-f button').forEach(b=>{b.disabled=false;});D.querySelector('.rsad-f span').textContent='Non salvato: controlla la rete e riprova.';return;}

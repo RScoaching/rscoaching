@@ -1535,6 +1535,7 @@ textarea.onb-in{min-height:110px;resize:vertical;line-height:1.5}
 #cons-prof{display:block;margin:2px 0}#cons-prof:empty{display:none}
 #cons-prof button{appearance:none;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;padding:6px 2px}
 @media (prefers-reduced-motion:reduce){.cons-ck,.cons-ck i{transition:none}}
+.ca-c{margin:12px 0;padding:14px 16px;border:1px solid rgba(255,106,46,.28);border-radius:16px;background:rgba(255,106,46,.07);color:var(--ink8)}.ca-c b{display:block;font:600 15px var(--ff)}.ca-c p{margin:4px 0 0;font-size:14px;line-height:1.5;color:var(--mut8)}.ca-c p:empty{display:none}
 .pp-l{border:1px solid rgba(255,214,196,.08);border-radius:16px;background:rgba(33,24,21,.9);overflow:hidden}.pp-r{appearance:none;width:100%;display:flex;align-items:center;gap:12px;text-align:left;border:0;background:none;color:var(--ink8);font:600 15px var(--ff);padding:14px 16px;min-height:52px;cursor:pointer}.pp-l>*+*{border-top:1px solid rgba(255,214,196,.07)}.pp-r i{flex:none;width:20px;height:20px;border-radius:50%;border:1.5px solid rgba(255,214,196,.3);box-sizing:border-box}.pp-r.ok{color:var(--mut8);cursor:default}.pp-r.ok i{background:var(--primary);border-color:var(--primary);box-shadow:inset 0 0 0 4px #211815}.pp-g{padding:12px 16px 14px;font-size:14px;line-height:1.5;color:var(--mut8)}.pp-g button{display:block;margin-top:10px;appearance:none;border:0;border-radius:12px;background:var(--primary);color:#1A1210;font:600 14px var(--ff);min-height:44px;padding:0 18px;cursor:pointer}.pp-x{appearance:none;border:0;background:none;color:var(--mut8);font:500 13px var(--ff);padding:8px 0;min-height:40px;cursor:pointer}
 .onb-ban b{display:block;font:600 15px var(--ff)}.onb-ban span{display:block;font-size:13px;color:var(--mut8);margin-top:3px}
 @media (prefers-reduced-motion:reduce){.onb-pr i,.onb-o,.onb-f button{transition:none}}
@@ -2076,6 +2077,7 @@ html body .ps7.oggi{background:var(--primary);color:#1A0B05}
           <div class="wh-no-plan"><strong></strong>Caricamento in corso…</div>
         </div>
       </div>
+      <div id="ca-sec" class="ca-c" role="status" hidden></div>
       <button type="button" class="lib7" onclick="apriLibera()"><span><b>Allenamento libero</b><i>Parti da uno schema o scegli tu gli esercizi</i></span><em aria-hidden="true">+</em></button>
     </section>
 
@@ -2827,6 +2829,18 @@ function r9Core(g){
     </div>
     <div class="r9-voci">${PR_VOCI.map(([k,l,,parole,verso])=>g[k]==null?'':`<div class="r9-v"><span class="r9-l">${l.split(' ')[0]}</span>${seg(g[k],verso)}<span class="r9-w">${parole[g[k]-1]}</span></div>`).join('')}</div>`;
 }
+// dopo un check-in basso o con dolore: cosa succede adesso, e la risposta del preparatore quando arriva
+function renderCiRisposta(){
+  const el=document.getElementById('ca-sec');if(!el)return;
+  const iso=isoLoc(new Date()),g=prGiorno0(iso),c=ST.ci&&ST.ci[iso]||{},v=c.visto,L=(pianoSett()[(new Date().getDay()+6)%7]||[]).filter(x=>x.pid&&!logDi(x)),s=L[0];
+  const f=(v&&v.esito)||'';if(f!==_caVisto){const era=_caVisto;_caVisto=f;if(era!=null&&f==='adattata')progsCarica(true).then(()=>progsRidisegna()).catch(()=>{});}
+  const dol=g&&g.pains.length,chiesto=s&&nrStato(s.pid,s.wi,s.sid);
+  if(!g||(!dol&&g.score>=40&&!v)||(!dol&&!s&&!v)||(chiesto&&chiesto.st==='attesa')){el.hidden=true;return;}
+  const cauto=dol?nrIntanto({tipo:'dolore',liv:c.painLiv}):s?'Se ti alleni prima della risposta, tieniti leggero e lontano dal cedimento.':'';
+  const T=f==='adattata'?['Programma sistemato dopo il tuo check-in','Trovi gia\' le sedute aggiornate.']:f==='letta'?['Il preparatore ha letto il check-in','Il programma resta com\'e\'.'+(dol?' '+cauto:'')]:['Il preparatore vede il tuo check-in',cauto];
+  el.hidden=false;el.innerHTML=`<b>${T[0]}</b><p>${T[1]}</p>`;
+}
+let _caVisto=null;
 window.prMiniApri=()=>{const el=document.getElementById('readiness-hero'),sec=el&&el.closest('.o9-sec');if(!sec)return;const ap=sec.classList.toggle('pr-chiusa');sec.dataset.aperta=ap?'':'1';if(!ap)sec.scrollIntoView({behavior:'smooth',block:'center'});};
 function renderProntezza(){
   const el=document.getElementById('readiness-hero');if(!el)return;
@@ -2852,7 +2866,7 @@ function renderProntezza(){
   if(g.da==='orologio')core=core.replace(/<div class="r9-ora">[^<]*<\/div>/,'<div class="r9-ora">Readiness dell\'orologio</div>').replace('>Modifica</button>','>'+(qOggi?'Modifica il check-in':'Fai il check-in')+'</button>');
   el.innerHTML=core+or+`
     ${g.pains.length?`<div class="pr-dol">Dolore: ${escH(g.pains.join(', '))}</div>`:''}
-    ${g.score<40?`<div class="pr-basso"><span>Prontezza bassa: se oggi hai la seduta, dillo al preparatore prima di iniziare.</span><button type="button" onclick="bnSwitch('chat',document.getElementById('bn-chat'))">Scrivigli</button></div>`:''}`;
+    `;
 }
 
 // ── PESO SHEET
@@ -2936,7 +2950,7 @@ function qciDisegna(){
       <div class="qci-oro-r"><span>${O.sonnoSec?RG.oreTxt(O.sonnoSec):''}${O.sleepScore?' &#183; punteggio '+O.sleepScore:''}</span><b>${parole[QCI.v.sonno-1]}</b><button type="button" onclick="qciSonnoMano()">Cambia</button></div></div>`:`<div class="ci7-q"><div class="ci7-qh"><b>${l}</b><span>${dom}</span></div>
       ${hint(k)}<div class="ci7-opt" role="radiogroup" aria-label="${l}">${parole.map((p,i)=>`<button type="button" role="radio" aria-checked="${QCI.v[k]===i+1}" class="${QCI.v[k]===i+1?'on':''}" onclick="qciSet('${k}',${i+1})"><i>${i+1}</i>${p}</button>`).join('')}</div></div>`).join('')
     +`<div class="ci7-q"><div class="ci7-qh"><b>Dove senti dolore</b><span>Solo se c'e' un fastidio preciso</span></div>
-      <div class="ci7-zone">${PR_ZONE.map(z=>`<button type="button" aria-pressed="${QCI.zone.has(z.toLowerCase())}" class="${QCI.zone.has(z.toLowerCase())?'on':''}" onclick="qciZona('${z.toLowerCase()}')">${z}</button>`).join('')}</div></div>
+      <div class="ci7-zone">${PR_ZONE.map(z=>`<button type="button" aria-pressed="${QCI.zone.has(z.toLowerCase())}" class="${QCI.zone.has(z.toLowerCase())?'on':''}" onclick="qciZona('${z.toLowerCase()}')">${z}</button>`).join('')}</div>${QCI.zone.size?`<div class="ci7-qh" style="margin-top:14px"><b>Quanto fa male</b><span>Da 0 a 10, il punto peggiore</span></div><div class="ci7-zone">${[[1,'Fino a 3'],[2,'4 o 5'],[3,'Oltre 5, o zoppico']].map(([n,l])=>`<button type="button" aria-pressed="${QCI.liv===n}" class="${QCI.liv===n?'on':''}" onclick="qciLiv(${n})">${l}</button>`).join('')}</div>`:''}</div>
     ${qxHtml('mattino',QCI.extra,'qciX')}
     <div class="ci7-q"><div class="ci7-qh"><b>Note per il preparatore</b><span>Facoltative</span></div>
       <textarea id="qci-note" rows="2" placeholder="Qualcosa da segnalare?">${escH(QCI.nota||'')}</textarea></div>
@@ -2946,11 +2960,12 @@ function qciDisegna(){
 function qciNota(){const n=document.getElementById('qci-note');if(n)QCI.nota=n.value;}
 window.qciSet=(k,v)=>{qciNota();QCI.v[k]=v;qciDisegna();};
 window.qciSonnoMano=()=>{qciNota();QCI.sonnoMano=true;qciDisegna();};
+window.qciLiv=n=>{qciNota();QCI.liv=QCI.liv===n?0:n;qciDisegna();};
 window.qciZona=z=>{qciNota();if(QCI.zone.has(z))QCI.zone.delete(z);else QCI.zone.add(z);qciDisegna();};
 function openQuickCheckin(){
   // si riapre con le risposte di oggi, se ci sono
   const g=prGiorno(isoLoc(new Date()));
-  QCI.v={};QCI.zone=new Set();QCI.nota='';QCI.extra=Object.assign({},(ST.q[isoLoc(new Date())]||{}).extra||{});
+  QCI.v={};QCI.zone=new Set();QCI.nota='';QCI.liv=+(ST.ci[isoLoc(new Date())]||{}).painLiv||0;QCI.extra=Object.assign({},(ST.q[isoLoc(new Date())]||{}).extra||{});
   if(g){PR_VOCI.forEach(([k])=>{if(g[k])QCI.v[k]=g[k];});g.pains.forEach(z=>QCI.zone.add(String(z).toLowerCase()));QCI.nota=g.nota||'';}
   // il sonno lo misura l'orologio: la risposta e' gia' data (si puo' cambiare); energia e stress hanno un suggerimento
   QCI.oro=ST.gd&&window.RSGarmin?window.RSGarmin.sintesi(ST.gd,isoLoc(new Date())):null;QCI.sonnoMano=false;
@@ -2977,7 +2992,7 @@ async function saveQuickCheckin(){
       set(ref(db,`questionnaires/${aid}/${key}/readiness`),{ts,sleep:v.sonno,soreness:v.dolori,stress:v.stress,energy:v.energia,motivation:v.motiv,score,avg,semaforo,src:'checkin',...(QCI.oro&&QCI.oro.sonno5&&!QCI.sonnoMano&&v.sonno===QCI.oro.sonno5?{sleepSrc:'orologio'}:{})}),
       ...(Object.keys(qxRaccogli(QCI.extra)).length?[update(ref(db,`questionnaires/${aid}/${key}/extra`),qxRaccogli(QCI.extra))]:[]),
       // la fatica del vecchio check-in e' l'energia girata: 5 su 5 di energia vuol dire fatica 1 su 10
-      set(ref(db,`checkins/${aid}/${key}`),{ts,date:itData(now),sonno:to10(v.sonno),doms:to10(v.dolori),stress:to10(v.stress),motivazione:to10(v.motiv),fatica:11-to10(v.energia),pains:[...QCI.zone],note:nota||null,src:'mattino'})
+      set(ref(db,`checkins/${aid}/${key}`),{ts,date:itData(now),sonno:to10(v.sonno),doms:to10(v.dolori),stress:to10(v.stress),motivazione:to10(v.motiv),fatica:11-to10(v.energia),pains:[...QCI.zone],painLiv:QCI.zone.size&&QCI.liv||null,note:nota||null,src:'mattino'})
     ]);
     closeQuickCheckin();
     showToast('Check-in inviato');
@@ -4054,7 +4069,7 @@ function oggiAgg(){
   clearTimeout(_oggiT);
   _oggiT=setTimeout(()=>{
     renderSettimana();renderProntezza();renderNumeri();try{renderProgressi();}catch(e){console.warn(e);}renderWorkoutLogs(ST.logs);renderPfNum();renderE1rm();renderAbitudini();renderObiettivi();syncMostra();try{renderRiepilogo();}catch(e){}try{renderGara();}catch(e){}
-    renderPrimi();
+    renderPrimi();renderCiRisposta();
     if(typeof renderCiPagina==='function')renderCiPagina();
     // la seduta di oggi cambia aspetto quando viene registrata
     if(ST.logs.length!==_oggiLogs&&window._ath&&window._oggiPronto){_oggiLogs=ST.logs.length;loadTodayPlan(window._ath,window._athRecs||{},window._athBest1rm||{},window._selectedDayIdx);if(ST.progs)renderPrograms(ST.progs);}
