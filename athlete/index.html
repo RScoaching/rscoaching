@@ -29,8 +29,8 @@
 <title>RS Coaching - Atleta</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'><rect width='36' height='36' rx='10' fill='%23E2611C'/><rect x='9' y='20' width='4.2' height='7' rx='2.1' fill='white' opacity='.6'/><rect x='15.9' y='15' width='4.2' height='12' rx='2.1' fill='white' opacity='.82'/><rect x='22.8' y='9' width='4.2' height='18' rx='2.1' fill='white'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<script async id="js-chart" src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="../exercises_db.js"></script>
 <script src="../coach/sidebar.js"></script>
 <style>
@@ -4883,6 +4883,13 @@ function renderQuickPlans(qpData){
 }
 
 // ── CHARTS
+// la libreria dei grafici arriva per conto suo: se non c'e' ancora il grafico si disegna appena arriva
+function mkChart(c,cfg){
+  if(window.Chart)return new Chart(c,cfg);
+  const o={via:false,destroy(){this.via=true;}},s=document.getElementById('js-chart');
+  if(s)s.addEventListener('load',()=>{if(!o.via&&c.isConnected&&window.Chart)c._chart=new Chart(c,cfg);},{once:true});
+  return o;
+}
 function renderRpeChart(sessions){
   const canvas=document.getElementById('athlete-rpe-chart');
   const sorted=sessions.slice().sort((a,b)=>a.ts-b.ts).slice(-21);
@@ -4896,7 +4903,7 @@ function renderRpeChart(sessions){
   if(!canvas)return;
   if(canvas._chart)canvas._chart.destroy();
   if(!sorted.length)return;
-  canvas._chart=new Chart(canvas,{type:'bar',data:{
+  canvas._chart=mkChart(canvas,{type:'bar',data:{
     labels:sorted.map(s=>s.date||''),
     datasets:[{data:rpeVals,backgroundColor:rpeVals.map(v=>v>=9?'rgba(239,68,68,.7)':v>=7?'rgba(245,158,11,.6)':'rgba(255,106,46,.4)'),borderRadius:4,borderSkipped:false}]
   },options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
@@ -4915,7 +4922,7 @@ window.renderRmProgChart=()=>{
   if(area){area.style.display='block';}if(title){title.style.display='block';title.textContent=`Progressione - ${exName}`;}
   const canvas=document.getElementById('rm-prog-chart');if(!canvas)return;
   if(canvas._chart)canvas._chart.destroy();
-  canvas._chart=new Chart(canvas,{type:'line',data:{
+  canvas._chart=mkChart(canvas,{type:'line',data:{
     labels:recs.map(r=>r.date),
     datasets:[{label:'1RM',data:recs.map(r=>r.value),borderColor:'#A78BFA',backgroundColor:'rgba(167,139,250,.10)',borderWidth:2.5,fill:true,tension:.3,pointRadius:4.5,pointBackgroundColor:'#A78BFA',pointBorderColor:'#1C1412',pointBorderWidth:2}]
   },options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>ctx.raw+' kg'}}},
@@ -4998,7 +5005,7 @@ function renderWellnessSparklines(ciList){
     const canvas=document.getElementById(`wsp-c-${m.key}`);if(!canvas)return;
     if(canvas._chart)canvas._chart.destroy();
     if(vals.length<2)return;
-    canvas._chart=new Chart(canvas,{type:'line',data:{
+    canvas._chart=mkChart(canvas,{type:'line',data:{
       labels:days.slice(-vals.length).map(d=>d.date||''),
       datasets:[{data:vals,borderColor:m.color,backgroundColor:m.bg,borderWidth:1.5,fill:true,tension:.35,pointRadius:0,pointHoverRadius:3}]
     },options:{responsive:true,maintainAspectRatio:false,animation:false,
@@ -5030,7 +5037,7 @@ function renderReadinessSparkline(){
   }
   if(canvas._chart)canvas._chart.destroy();
   if(vals.length<2)return;
-  canvas._chart=new Chart(canvas,{type:'line',data:{
+  canvas._chart=mkChart(canvas,{type:'line',data:{
     labels,
     datasets:[{data:vals,borderColor:'#A78BFA',backgroundColor:'rgba(167,139,250,.10)',borderWidth:1.5,fill:true,tension:.35,pointRadius:0,pointHoverRadius:3}]
   },options:{responsive:true,maintainAspectRatio:false,animation:false,

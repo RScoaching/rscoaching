@@ -407,6 +407,8 @@ function carica(src, tipo) {
     if (SRI[src]) { s.integrity = SRI[src]; s.crossOrigin = 'anonymous'; s.referrerPolicy = 'no-referrer'; }
     s.src = src;
     s.onload = s.onerror = () => ok();
+    // librerie di altri siti (grafici): se non rispondono la pagina parte lo stesso, i grafici arrivano dopo
+    if (/^https?:\/\//.test(src)) { s.async = true; setTimeout(ok, 4000); }
     document.body.appendChild(s);
   });
 }
