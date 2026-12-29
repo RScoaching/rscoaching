@@ -3502,3 +3502,16 @@ dialog.rsad[open]{display:flex;flex-direction:column}dialog.rsad::backdrop{backg
     if(A.ev.tipo==='salta'&&A.ev.sids&&!A.ev.sids.length&&!e.tipo)A.ev={};
     calcola();disegna();if(!D.open)D.showModal();const f=D.querySelector('.rsad-k[aria-pressed=true]')||D.querySelector('.rsad-k');if(f)f.focus({preventScroll:true});};
 })();
+
+/* INVITO DEL CLIENTE NUOVO: il messaggio da incollare su WhatsApp, uguale in Atleti e nel builder.
+   "Entrato" = ha dato il consenso (consensi/<atleta>) o ha gia' registrato qualcosa. */
+window.RSInvito={
+  link:aid=>location.origin+location.pathname.replace(/coach\/[^/]*$/,'')+'athlete/?id='+aid,
+  entrato:(cons,logs)=>!!((cons&&cons.ts)||(logs&&Object.keys(logs).length)),
+  testo(aid,a,p){
+    a=a||{};const n=String(a.name||'').trim().split(/\s+/)[0],em=a.emailAccesso,m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((p&&p.startDate)||''),d=m?new Date(+m[3],m[2]-1,+m[1],12):null;
+    const P=['Apri il link dal telefono'+(em?', scrivi '+em+' e tocca il link che ti arriva per email. Se non lo vedi guarda nello spam':'')+'.','Accetta l\'informativa: i tuoi dati li vedo solo io.','Nella prima pagina, sotto Primi passi, trovi come mettere l\'app sulla schermata Home.'];
+    return 'Ciao '+n+', '+(p?'il tuo programma e\' pronto':'la tua app per gli allenamenti e\' pronta')+'. La trovi qui:\n'.replace('La trovi',p?'Lo trovi':'La trovi')+this.link(aid)+'\n\n'+P.map((x,i)=>(i+1)+'. '+x).join('\n')+'\n\n'+(d&&d>Date.now()?'Si parte '+d.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'}).replace(/\u00ec/g,"i'")+'. ':'')+'Per qualsiasi cosa scrivimi nella chat dell\'app.';
+  },
+  copia(t,ok){const f=()=>prompt('Copia il messaggio:',t);try{navigator.clipboard.writeText(t).then(ok,f);}catch(e){f();}}
+};
