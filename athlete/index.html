@@ -3818,7 +3818,17 @@ function pianoSett(){
 }
 function lunTs(){return _lunedi(new Date()).getTime();}
 // il registro che chiude una seduta del programma questa settimana
-function logDi(x){const l0=lunTs();return x&&x.pid?ST.logs.find(l=>l.progId===x.pid&&+l.weekIdx===+x.wi&&String(l.sessId)===String(x.sid)&&l.ts>=l0&&l.ts<_tsPiu(l0,7))||null:null;}
+// (se il programma ha una data d'inizio la settimana e' unica: vale anche la seduta fatta in anticipo, come in Piano)
+function logDi(x){
+  if(!x||!x.pid)return null;
+  const l0=lunTs(),sua=l=>l.progId===x.pid&&+l.weekIdx===+x.wi&&String(l.sessId)===String(x.sid);
+  const qui=ST.logs.find(l=>sua(l)&&l.ts>=l0&&l.ts<_tsPiu(l0,7));if(qui)return qui;
+  const p=(ST.progs||{})[x.pid],i=p&&_inizioProg(p);
+  if(!i)return null;
+  // entro una settimana dal giorno previsto, come nel calendario del preparatore
+  const W=Object.values(p.weeks||{}).sort((a,b)=>(a.order||0)-(b.order||0))[+x.wi],s=W&&(W.sessions||{})[x.sid],g=_tsPiu(l0,s&&s.dayOfWeek||0)+432e5;
+  return ST.logs.find(l=>sua(l)&&l.ts<l0&&g-l.ts<=7*864e5)||null;
+}
 function logsGiorno(i){const l0=_tsPiu(lunTs(),i),l1=_tsPiu(l0,1);return ST.logs.filter(l=>l.ts>=l0&&l.ts<l1);}
 function renderSettimana(){
   const row=document.getElementById('week-dots-row');if(!row)return;
@@ -3839,10 +3849,10 @@ function renderSettimana(){
     return `<button type="button" class="w7-d${i===oggi?' oggi':''}${i===window._selectedDayIdx?' sel':''}" onclick="selectDay(${i})"${i>oggi&&!pv.length?' disabled':''} title="${escH(tip||'Riposo')}" aria-label="${GG_LUNGHI[i]} ${dt.getDate()}: ${escH(tip||'riposo')}">
       <span class="w7-l">${d}</span><span class="w7-t ${st}">${ic}${st==='pv'&&pv.length>1?pv.length:''}</span><span class="w7-n">${dt.getDate()}</span></button>`;
   }).join('');
-  ST.logs.forEach(l=>{if(l.ts>=lunTs()&&l.ts<_tsPiu(lunTs(),7)&&!usati.has(l))extra++;});
+  let altre=0;ST.logs.forEach(l=>{if(l.ts>=lunTs()&&l.ts<_tsPiu(lunTs(),7)&&!usati.has(l)){if(l.progId&&l.sessId!=null&&(ST.progs||{})[l.progId])altre++;else extra++;}});
   row.innerHTML=celle;
   const lbl=document.getElementById('week-progress-label');
-  if(lbl){lbl.textContent=prev?`${fatte} di ${prev} ${prev===1?'seduta':'sedute'}${extra?' + '+extra+' fuori programma':''}`:(extra?extra+(extra===1?' seduta':' sedute'):'');lbl.className='w7-cnt'+(prev&&fatte>=prev?' ok':'');}
+  if(lbl){lbl.textContent=prev?`${fatte} di ${prev} ${prev===1?'seduta':'sedute'}${altre?' + '+altre+' di un\'altra settimana':''}${extra?' + '+extra+' fuori programma':''}`:(extra+altre?(extra+altre)+(extra+altre===1?' seduta':' sedute'):'');lbl.className='w7-cnt'+(prev&&fatte>=prev?' ok':'');}
   const bw=document.getElementById('week-progress-bar-wrap'),bar=document.getElementById('week-progress-bar');
   if(bw&&bar){bw.style.display=prev?'block':'none';bar.style.width=(prev?Math.min(100,Math.round(fatte/prev*100)):0)+'%';}
   {const el=document.getElementById('serie-sett');if(el){const n=serieSettimane(prev&&fatte>=prev);el.hidden=n<2;el.innerHTML=n>=2?`${_ri('ok')}<span><b>Programma fatto tutto</b> da ${n} settimane</span>`:'';}}
